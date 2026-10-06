@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
 import { AuthUser } from './types';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'sweetheart-family-tree-secret-key-2026';
+const JWT_SECRET = process.env.JWT_SECRET || '';
 const COOKIE_NAME = 'family_auth_token';
 
 // Primary Admin Username
