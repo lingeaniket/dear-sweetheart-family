@@ -82,7 +82,7 @@ Server starts on `http://localhost:3005` (or `3000`).
 Connecting to the dedicated MongoDB database using `.env.local`:
 
 ```env
-MONGODB_URI="mongodb://lingeaniket10_db_user:laWQEgLcFadJkQLe@ac-zrg046h-shard-00-00.nenoktu.mongodb.net:27017,ac-zrg046h-shard-00-01.nenoktu.mongodb.net:27017,ac-zrg046h-shard-00-02.nenoktu.mongodb.net:27017/dear-sweetheart-family?ssl=true&replicaSet=atlas-mabf6y-shard-0&authSource=admin"
+MONGODB_URI=""
 ```
 
 - **Cluster**: Same Atlas replica set as `finance-master`
