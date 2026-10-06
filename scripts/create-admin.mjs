@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
-const MONGODB_URI = "mongodb://lingeaniket10_db_user:laWQEgLcFadJkQLe@ac-zrg046h-shard-00-00.nenoktu.mongodb.net:27017,ac-zrg046h-shard-00-01.nenoktu.mongodb.net:27017,ac-zrg046h-shard-00-02.nenoktu.mongodb.net:27017/dear-sweetheart-family?ssl=true&replicaSet=atlas-mabf6y-shard-0&authSource=admin";
+const MONGODB_URI = "";
 
 async function main() {
   await mongoose.connect(MONGODB_URI);
