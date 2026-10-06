@@ -1,0 +1,842 @@
+'use client';
+import { FamilyMember, Family, AuthUser } from '@/lib/types';
+import {
+  FiX,
+  FiUser,
+  FiHeart,
+  FiCalendar,
+  FiMapPin,
+  FiBriefcase,
+  FiBookOpen,
+  FiPhone,
+  FiMail,
+  FiEdit,
+  FiCompass,
+  FiVolume2,
+  FiExternalLink,
+  FiLink,
+} from 'react-icons/fi';
+import { speakMarathi } from '@/lib/speech';
+
+interface MemberDetailViewProps {
+  member: FamilyMember | null;
+  family: Family;
+  allFamilies?: Family[];
+  onClose: () => void;
+  onSelectMember: (memberId: string) => void;
+  onSwitchFamily?: (familyId: string, memberId?: string) => void;
+  currentUser?: AuthUser | null;
+  onEditMember?: (member: FamilyMember) => void;
+}
+
+export default function MemberDetailView({
+  member,
+  family,
+  allFamilies = [],
+  onClose,
+  onSelectMember,
+  onSwitchFamily,
+  currentUser,
+  onEditMember,
+}: MemberDetailViewProps) {
+  if (!member) return null;
+
+  // Resolve spouse: first in current family, then across all families
+  let spouse = family.members.find(m => m.id === member.spouseId);
+  let spouseFamily: Family = family;
+  if (!spouse && allFamilies.length > 0 && member.spouseId) {
+    for (const f of allFamilies) {
+      const found = f.members.find(m => m.id === member.spouseId);
+      if (found) {
+        spouse = found;
+        spouseFamily = f;
+        break;
+      }
+    }
+  }
+  const isCrossFamilySpouse = Boolean(spouse && spouseFamily.id !== family.id);
+  const father = family.members.find(m => m.id === member.fatherId);
+  const mother = family.members.find(m => m.id === member.motherId);
+  const children = family.members.filter(m => m.fatherId === member.id || m.motherId === member.id);
+  const siblings = family.members.filter(
+    m =>
+      m.id !== member.id &&
+      ((member.fatherId && m.fatherId === member.fatherId) ||
+        (member.motherId && m.motherId === member.motherId))
+  );
+
+  const isMale = member.gender === 'male';
+  const isFemale = member.gender === 'female';
+
+  const content = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      {/* Top Header with Close and Edit */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <span
+            className={
+              isMale ? 'gender-badge-male' : isFemale ? 'gender-badge-female' : 'gender-badge-other'
+            }
+            style={{
+              padding: '0.3rem 0.75rem',
+              borderRadius: '20px',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+            }}
+          >
+            {isMale ? '♂ Male' : isFemale ? '♀ Female' : 'Other'}
+          </span>
+          <span
+            style={{
+              background: 'rgba(255,255,255,0.06)',
+              padding: '0.3rem 0.65rem',
+              borderRadius: '12px',
+              fontSize: '0.75rem',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            Gen {member.generation}
+          </span>
+          {member.isAdopted && (
+            <span className="adopted-badge" style={{ padding: '0.25rem 0.6rem' }}>
+              🌿 Adopted Member
+            </span>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          {currentUser && onEditMember && (
+            <button
+              onClick={() => onEditMember(member)}
+              className="btn btn-secondary"
+              style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', gap: '0.35rem' }}
+              title="Edit this family member"
+            >
+              <FiEdit /> Edit
+            </button>
+          )}
+          <button
+            onClick={onClose}
+            className="btn btn-secondary"
+            style={{
+              padding: '0.4rem',
+              borderRadius: '50%',
+              width: '34px',
+              height: '34px',
+            }}
+            title="Close details"
+          >
+            <FiX style={{ fontSize: '1.2rem' }} />
+          </button>
+        </div>
+      </div>
+
+      {/* Main Profile Info Header (No Avatar - Pure Typography) */}
+      <div
+        style={{
+          background: 'rgba(255, 255, 255, 0.02)',
+          padding: '1.1rem',
+          borderRadius: 'var(--radius-md)',
+          border: '1px solid var(--border-color)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.75rem' }}>
+          <div>
+            <h2 style={{ fontSize: '1.6rem', marginBottom: '0.2rem', lineHeight: 1.2, fontWeight: 800 }}>
+              {member.firstName} {member.lastName}
+            </h2>
+            {member.maidenName && (
+              <div style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', fontStyle: 'italic', marginBottom: '0.35rem' }}>
+                (née {member.maidenName})
+              </div>
+            )}
+            <div
+              style={{
+                fontSize: '0.85rem',
+                color: member.isLiving ? '#34d399' : 'var(--text-muted)',
+                fontWeight: 500,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+              }}
+            >
+              <span
+                style={{
+                  width: '8px',
+                  height: '8px',
+                  borderRadius: '50%',
+                  background: member.isLiving ? '#10b981' : '#64748b',
+                }}
+              />
+              {member.isLiving ? 'Living' : 'Deceased'}
+              {member.birthDate && (
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  • b. {new Date(member.birthDate).getFullYear()}
+                  {member.deathDate ? ` - d. ${new Date(member.deathDate).getFullYear()}` : ''}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Marathi Name Banner & Audio Voice Pronunciation */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginTop: '0.85rem',
+            padding: '0.65rem 0.95rem',
+            borderRadius: '12px',
+            background: 'rgba(245, 158, 11, 0.09)',
+            border: '1px solid rgba(245, 158, 11, 0.35)',
+            boxShadow: '0 4px 15px rgba(245, 158, 11, 0.08)',
+          }}
+        >
+          <div>
+            <div
+              style={{
+                fontSize: '0.7rem',
+                color: 'var(--text-secondary)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+                fontWeight: 600,
+              }}
+            >
+              मराठीत नाव (Marathi Name)
+            </div>
+            <div
+              style={{
+                fontSize: '1.25rem',
+                fontWeight: 700,
+                color: '#fef08a',
+                letterSpacing: '0.02em',
+                marginTop: '1px',
+                fontFamily: "'Noto Sans Devanagari', 'Mukta', sans-serif",
+              }}
+            >
+              {member.marathiName || `${member.firstName} ${member.lastName}`}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => speakMarathi(member.marathiName || `${member.firstName} ${member.lastName}`)}
+            className="btn btn-gold"
+            style={{
+              padding: '0.45rem 0.85rem',
+              fontSize: '0.85rem',
+              gap: '0.45rem',
+              borderRadius: '20px',
+              fontWeight: 700,
+              boxShadow: '0 2px 10px rgba(245, 158, 11, 0.3)',
+            }}
+            title="मराठीत नाव ऐका (Hear Marathi Voice Pronunciation)"
+          >
+            <FiVolume2 style={{ fontSize: '1.1rem' }} />
+            <span>ऐका (Listen)</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Cross-Family Spouse Navigation Banner (When married to member in another family) */}
+      {isCrossFamilySpouse && spouse && spouseFamily && (
+        <div
+          style={{
+            background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.16) 0%, rgba(14, 165, 233, 0.08) 100%)',
+            border: '1px solid rgba(56, 189, 248, 0.45)',
+            borderRadius: 'var(--radius-md)',
+            padding: '1rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.65rem',
+            boxShadow: '0 4px 20px rgba(56, 189, 248, 0.15)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#38bdf8', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <FiLink /> Inter-Family Union
+            </span>
+            <span style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem', borderRadius: '10px', background: 'rgba(56, 189, 248, 0.25)', color: '#bae6fd', fontWeight: 600 }}>
+              Linked Family Tree
+            </span>
+          </div>
+
+          <div style={{ fontSize: '0.92rem', color: 'var(--text-primary)' }}>
+            Married to <strong>{spouse.firstName} {spouse.lastName}</strong> {spouse.marathiName ? `(${spouse.marathiName})` : ''} from <strong>{spouseFamily.name}</strong>.
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (onSwitchFamily) onSwitchFamily(spouseFamily.id, spouse.id);
+            }}
+            className="btn btn-rose"
+            style={{
+              padding: '0.65rem 1.15rem',
+              fontSize: '0.9rem',
+              gap: '0.5rem',
+              justifyContent: 'center',
+              fontWeight: 700,
+              boxShadow: '0 4px 15px rgba(244, 63, 94, 0.35)',
+            }}
+          >
+            <FiExternalLink /> Go to {spouseFamily.name} Tree →
+          </button>
+        </div>
+      )}
+
+      {/* Else: Family Surname and Father Name (if available) when not linked to another tree */}
+      {!isCrossFamilySpouse && (member.maidenSurname || member.maidenName || member.maidenFatherName || (isFemale && (member.marriageDate || member.marriagePlace || spouse))) && (
+        <div
+          style={{
+            background: 'rgba(236, 72, 153, 0.08)',
+            padding: '0.95rem',
+            borderRadius: 'var(--radius-md)',
+            border: '1px solid rgba(236, 72, 153, 0.28)',
+          }}
+        >
+          <div
+            style={{
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+              color: '#f472b6',
+              marginBottom: '0.55rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+            }}
+          >
+            <span>🏠</span> Family Background (माहेरची / मूळ घराण्याची माहिती)
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.75rem' }}>
+            <div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>
+                Family Surname (माहेरचे आडनाव)
+              </div>
+              <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#fbcfe8' }}>
+                {member.maidenSurname || member.maidenName || (
+                  <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontStyle: 'italic', fontSize: '0.82rem' }}>
+                    Not recorded
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>
+                Father&apos;s Name (वडिलांचे नाव)
+              </div>
+              <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>
+                {member.maidenFatherName || (
+                  <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontStyle: 'italic', fontSize: '0.82rem' }}>
+                    Not recorded
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {(member.maidenSurname || member.maidenName) && (
+            <div
+              style={{
+                marginTop: '0.65rem',
+                paddingTop: '0.5rem',
+                borderTop: '1px dashed rgba(236, 72, 153, 0.22)',
+                fontSize: '0.82rem',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              {member.maidenFatherName ? (
+                <>वडिलांचे नाव व आडनाव: <strong style={{ color: '#fbcfe8' }}>{member.maidenFatherName} {member.maidenSurname || member.maidenName}</strong></>
+              ) : (
+                <>कुटुंबाचे आडनाव: <strong style={{ color: '#fbcfe8' }}>{member.maidenSurname || member.maidenName}</strong></>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Birth & Origin Details with Google Maps Link */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, 1fr)',
+          gap: '0.75rem',
+          background: 'rgba(0, 0, 0, 0.25)',
+          padding: '0.9rem',
+          borderRadius: 'var(--radius-md)',
+          border: '1px solid var(--border-color)',
+        }}
+      >
+        <div>
+          <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>Birth Date</div>
+          <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>
+            {member.birthDate || 'Unknown'}
+          </div>
+        </div>
+        <div>
+          <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>Birth Place</div>
+          <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>
+            {member.birthPlace ? (
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(member.birthPlace)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  color: 'var(--accent-gold)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  textDecoration: 'underline',
+                  textUnderlineOffset: '3px',
+                }}
+                title="View Birth Place on Google Maps"
+              >
+                <FiMapPin style={{ flexShrink: 0 }} />
+                <span>{member.birthPlace}</span>
+                <FiExternalLink style={{ fontSize: '0.72rem', opacity: 0.75 }} />
+              </a>
+            ) : (
+              <span style={{ color: 'var(--text-muted)' }}>Not listed</span>
+            )}
+          </div>
+        </div>
+        {member.occupation && (
+          <div style={{ gridColumn: 'span 2' }}>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>Profession</div>
+            <div style={{ fontSize: '0.88rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <FiBriefcase style={{ color: isMale ? 'var(--male-primary)' : 'var(--female-primary)' }} />
+              {member.occupation}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Marriage Details Section with Google Maps Link */}
+      {(member.marriageDate || member.marriagePlace || spouse) && (
+        <div
+          style={{
+            background: 'rgba(244, 63, 94, 0.05)',
+            padding: '0.9rem',
+            borderRadius: 'var(--radius-md)',
+            border: '1px solid rgba(244, 63, 94, 0.25)',
+          }}
+        >
+          <div
+            style={{
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+              color: '#fb7185',
+              marginBottom: '0.55rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <FiHeart /> Marriage & Matrimony
+            </span>
+            {isCrossFamilySpouse && (
+              <span
+                style={{
+                  fontSize: '0.68rem',
+                  padding: '0.15rem 0.5rem',
+                  borderRadius: '12px',
+                  background: 'rgba(56, 189, 248, 0.15)',
+                  color: '#38bdf8',
+                  border: '1px solid rgba(56, 189, 248, 0.35)',
+                  textTransform: 'none',
+                }}
+              >
+                Cross-Family Union
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.75rem' }}>
+            <div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>Marriage Date</div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                {member.marriageDate || (spouse?.marriageDate ? spouse.marriageDate : 'Not specified')}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>Marriage Place</div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>
+                {member.marriagePlace || spouse?.marriagePlace ? (
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(member.marriagePlace || spouse?.marriagePlace || '')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      color: '#fb7185',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      textDecoration: 'underline',
+                      textUnderlineOffset: '3px',
+                    }}
+                    title="View Marriage Location on Google Maps"
+                  >
+                    <FiMapPin style={{ flexShrink: 0 }} />
+                    <span>{member.marriagePlace || spouse?.marriagePlace}</span>
+                    <FiExternalLink style={{ fontSize: '0.72rem', opacity: 0.75 }} />
+                  </a>
+                ) : (
+                  <span style={{ color: 'var(--text-muted)' }}>Not listed</span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Deceased Details Section with Google Maps Link (if deceased) */}
+      {(!member.isLiving || member.deathDate || member.deathPlace) && (
+        <div
+          style={{
+            background: 'rgba(100, 116, 139, 0.08)',
+            padding: '0.9rem',
+            borderRadius: 'var(--radius-md)',
+            border: '1px solid rgba(100, 116, 139, 0.25)',
+          }}
+        >
+          <div
+            style={{
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+              color: 'var(--text-muted)',
+              marginBottom: '0.55rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+            }}
+          >
+            <span>🕊️</span> In Loving Memory (Deceased Information)
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.75rem' }}>
+            <div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>Date of Passing</div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                {member.deathDate || 'Unknown'}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>Resting / Deceased Place</div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>
+                {member.deathPlace ? (
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(member.deathPlace)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      color: 'var(--text-secondary)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      textDecoration: 'underline',
+                      textUnderlineOffset: '3px',
+                    }}
+                    title="View Resting Place on Google Maps"
+                  >
+                    <FiMapPin style={{ flexShrink: 0 }} />
+                    <span>{member.deathPlace}</span>
+                    <FiExternalLink style={{ fontSize: '0.72rem', opacity: 0.75 }} />
+                  </a>
+                ) : (
+                  <span style={{ color: 'var(--text-muted)' }}>Not listed</span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Biography */}
+      {member.bio && (
+        <div>
+          <div
+            style={{
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+              color: 'var(--accent-gold)',
+              marginBottom: '0.4rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+            }}
+          >
+            <FiBookOpen /> Biography & Legacy
+          </div>
+          <p
+            style={{
+              fontSize: '0.9rem',
+              color: 'var(--text-secondary)',
+              lineHeight: 1.6,
+              background: 'rgba(255, 255, 255, 0.02)',
+              padding: '0.85rem',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid var(--border-color)',
+            }}
+          >
+            {member.bio}
+          </p>
+        </div>
+      )}
+
+      {/* Immediate Family Links */}
+      <div>
+        <div
+          style={{
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            textTransform: 'uppercase',
+            letterSpacing: '0.06em',
+            color: 'var(--accent-gold)',
+            marginBottom: '0.6rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+          }}
+        >
+          <FiCompass /> Immediate Kinship
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          {/* Spouse */}
+          {spouse ? (
+            <div
+              onClick={() => {
+                if (isCrossFamilySpouse && onSwitchFamily) {
+                  onSwitchFamily(spouseFamily.id, spouse.id);
+                } else {
+                  onSelectMember(spouse.id);
+                }
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '0.65rem 0.85rem',
+                borderRadius: '8px',
+                background: isCrossFamilySpouse ? 'rgba(56, 189, 248, 0.08)' : 'rgba(244, 63, 94, 0.08)',
+                border: isCrossFamilySpouse ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid rgba(244, 63, 94, 0.25)',
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <FiHeart style={{ color: isCrossFamilySpouse ? '#38bdf8' : '#fb7185' }} />
+                <div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <span>Spouse / Partner</span>
+                    {isCrossFamilySpouse && (
+                      <span
+                        style={{
+                          fontSize: '0.68rem',
+                          padding: '0.1rem 0.45rem',
+                          borderRadius: '10px',
+                          background: 'rgba(56, 189, 248, 0.2)',
+                          color: '#7dd3fc',
+                          fontWeight: 700,
+                        }}
+                      >
+                        From {spouseFamily.name}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>
+                    {spouse.firstName} {spouse.lastName} {spouse.marathiName ? `(${spouse.marathiName})` : ''}
+                  </div>
+                </div>
+              </div>
+              <span style={{ fontSize: '0.75rem', color: isCrossFamilySpouse ? '#38bdf8' : '#fb7185' }}>
+                {isCrossFamilySpouse ? 'View Family Tree →' : 'View →'}
+              </span>
+            </div>
+          ) : (
+            <div
+              style={{
+                padding: '0.6rem 0.85rem',
+                borderRadius: '8px',
+                background: 'rgba(255, 255, 255, 0.03)',
+                border: '1px solid var(--border-color)',
+                fontSize: '0.82rem',
+                color: 'var(--text-muted)',
+              }}
+            >
+              No spouse linked in family tree
+            </div>
+          )}
+
+          {/* Parents */}
+          {(father || mother) && (
+            <div style={{ display: 'grid', gridTemplateColumns: father && mother ? '1fr 1fr' : '1fr', gap: '0.5rem' }}>
+              {father && (
+                <div
+                  onClick={() => onSelectMember(father.id)}
+                  style={{
+                    padding: '0.6rem 0.8rem',
+                    borderRadius: '8px',
+                    background: 'rgba(14, 165, 233, 0.08)',
+                    border: '1px solid rgba(14, 165, 233, 0.25)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                    {member.isAdopted ? 'Adoptive Father' : 'Father'}
+                  </div>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--male-primary)' }}>
+                    {father.firstName} {father.lastName}
+                  </div>
+                </div>
+              )}
+              {mother && (
+                <div
+                  onClick={() => onSelectMember(mother.id)}
+                  style={{
+                    padding: '0.6rem 0.8rem',
+                    borderRadius: '8px',
+                    background: 'rgba(244, 63, 94, 0.08)',
+                    border: '1px solid rgba(244, 63, 94, 0.25)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                    {member.isAdopted ? 'Adoptive Mother' : 'Mother'}
+                  </div>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--female-primary)' }}>
+                    {mother.firstName} {mother.lastName}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Children */}
+          {children.length > 0 && (
+            <div style={{ marginTop: '0.3rem' }}>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                Children ({children.length})
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                {children.map(child => (
+                  <button
+                    key={child.id}
+                    onClick={() => onSelectMember(child.id)}
+                    className="btn btn-secondary"
+                    style={{
+                      padding: '0.35rem 0.7rem',
+                      fontSize: '0.8rem',
+                      borderRadius: '16px',
+                      color: child.gender === 'male' ? 'var(--male-primary)' : 'var(--female-primary)',
+                      borderColor:
+                        child.isAdopted
+                          ? '#34d399'
+                          : child.gender === 'male'
+                          ? 'rgba(56, 189, 248, 0.3)'
+                          : 'rgba(251, 113, 133, 0.3)',
+                    }}
+                  >
+                    {child.isAdopted ? '🌿 ' : ''}
+                    {child.firstName} {child.lastName}
+                    {child.isAdopted ? ' (Adopted)' : ''}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Siblings */}
+          {siblings.length > 0 && (
+            <div style={{ marginTop: '0.3rem' }}>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                Siblings ({siblings.length})
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                {siblings.map(sib => (
+                  <button
+                    key={sib.id}
+                    onClick={() => onSelectMember(sib.id)}
+                    className="btn btn-secondary"
+                    style={{
+                      padding: '0.3rem 0.65rem',
+                      fontSize: '0.78rem',
+                      borderRadius: '16px',
+                    }}
+                  >
+                    {sib.firstName} {sib.lastName}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Contact Details (if available) */}
+      {(member.phone || member.email) && (
+        <div
+          style={{
+            background: 'rgba(255, 255, 255, 0.02)',
+            padding: '0.85rem',
+            borderRadius: 'var(--radius-md)',
+            border: '1px solid var(--border-color)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.4rem',
+            fontSize: '0.84rem',
+          }}
+        >
+          {member.phone && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)' }}>
+              <FiPhone style={{ color: 'var(--accent-gold)' }} />
+              <a href={`tel:${member.phone}`} style={{ color: 'var(--text-primary)' }}>
+                {member.phone}
+              </a>
+            </div>
+          )}
+          {member.email && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)' }}>
+              <FiMail style={{ color: '#38bdf8' }} />
+              <a href={`mailto:${member.email}`} style={{ color: 'var(--text-primary)' }}>
+                {member.email}
+              </a>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {/* 1. Desktop / Laptop Sidebar (shown on screens >= 900px) */}
+      <aside className="desktop-member-sidebar" style={{ padding: '1.75rem' }}>
+        {content}
+      </aside>
+
+      {/* 2. Mobile Popup / Bottom Sheet Modal (shown on screens < 900px) */}
+      <div className="mobile-member-modal-overlay" onClick={onClose}>
+        <div
+          className="mobile-member-modal-content"
+          onClick={e => e.stopPropagation()}
+        >
+          <div className="mobile-drag-handle" />
+          {content}
+        </div>
+      </div>
+    </>
+  );
+}

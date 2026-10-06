@@ -1,0 +1,702 @@
+'use client';
+import { useState, useEffect } from 'react';
+import { FamilyMember, Family, Gender } from '@/lib/types';
+import { FiX, FiSave, FiTrash2, FiUser, FiHeart, FiCalendar, FiLink, FiHome } from 'react-icons/fi';
+
+interface MemberEditModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  member: FamilyMember | null; // null if adding new
+  family: Family;
+  allFamilies?: Family[];
+  onSave: (memberData: Partial<FamilyMember>) => Promise<void>;
+  onDelete?: (memberId: string) => Promise<void>;
+}
+
+export default function MemberEditModal({
+  isOpen,
+  onClose,
+  member,
+  family,
+  allFamilies = [],
+  onSave,
+  onDelete,
+}: MemberEditModalProps) {
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [marathiName, setMarathiName] = useState('');
+  const [maidenName, setMaidenName] = useState('');
+  const [maidenSurname, setMaidenSurname] = useState('');
+  const [maidenFatherName, setMaidenFatherName] = useState('');
+  const [gender, setGender] = useState<Gender>('male');
+  const [generation, setGeneration] = useState<number>(1);
+  const [birthDate, setBirthDate] = useState('');
+  const [deathDate, setDeathDate] = useState('');
+  const [isLiving, setIsLiving] = useState(true);
+  const [birthPlace, setBirthPlace] = useState('');
+  const [marriageDate, setMarriageDate] = useState('');
+  const [marriagePlace, setMarriagePlace] = useState('');
+  const [deathPlace, setDeathPlace] = useState('');
+  const [spouseId, setSpouseId] = useState('');
+  const [fatherId, setFatherId] = useState('');
+  const [motherId, setMotherId] = useState('');
+  const [occupation, setOccupation] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [bio, setBio] = useState('');
+  const [isAdopted, setIsAdopted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (member) {
+      setFirstName(member.firstName || '');
+      setLastName(member.lastName || '');
+      setMarathiName(member.marathiName || '');
+      setMaidenSurname(member.maidenSurname || member.maidenName || '');
+      setMaidenName(member.maidenSurname || member.maidenName || '');
+      setMaidenFatherName(member.maidenFatherName || '');
+      setGender(member.gender || 'male');
+      setGeneration(member.generation || 1);
+      setIsAdopted(Boolean(member.isAdopted));
+      setBirthDate(member.birthDate || '');
+      setDeathDate(member.deathDate || '');
+      setIsLiving(member.isLiving ?? !member.deathDate);
+      setBirthPlace(member.birthPlace || '');
+      setMarriageDate(member.marriageDate || '');
+      setMarriagePlace(member.marriagePlace || '');
+      setDeathPlace(member.deathPlace || '');
+      setSpouseId(member.spouseId || '');
+      setFatherId(member.fatherId || '');
+      setMotherId(member.motherId || '');
+      setOccupation(member.occupation || '');
+      setPhone(member.phone || '');
+      setEmail(member.email || '');
+      setBio(member.bio || '');
+    } else {
+      setFirstName('');
+      setLastName(family.name.replace(/^The\s+/, '').split(' ')[0] || '');
+      setMarathiName('');
+      setMaidenSurname('');
+      setMaidenName('');
+      setMaidenFatherName('');
+      setGender('male');
+      setGeneration(1);
+      setBirthDate('');
+      setDeathDate('');
+      setIsLiving(true);
+      setBirthPlace(family.origin || '');
+      setMarriageDate('');
+      setMarriagePlace('');
+      setDeathPlace('');
+      setSpouseId('');
+      setFatherId('');
+      setMotherId('');
+      setOccupation('');
+      setPhone('');
+      setEmail('');
+      setBio('');
+    }
+    setError('');
+  }, [member, family, isOpen]);
+
+  if (!isOpen) return null;
+
+  // Find linked spouse information (can be from this family or another family)
+  const effectiveFamilies = allFamilies.length > 0 ? allFamilies : [family];
+  const allMembers = effectiveFamilies.flatMap(f => f.members);
+  const selectedSpouse = spouseId ? allMembers.find(m => m.id === spouseId) : null;
+  const selectedSpouseFamily = selectedSpouse
+    ? effectiveFamilies.find(f => f.members.some(m => m.id === selectedSpouse.id))
+    : null;
+  const isSpouseFromAnotherFamily = Boolean(
+    selectedSpouseFamily && selectedSpouseFamily.id !== family.id
+  );
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      if (!firstName.trim()) throw new Error('First name is required');
+
+      // Validation for female members:
+      // If female, and has marriage info/spouse, but spouse is NOT linked from another family:
+      // Surname before marriage (maidenSurname) is required!
+      const isMarried = Boolean(marriageDate || marriagePlace || spouseId);
+      if (gender === 'female' && isMarried && !isSpouseFromAnotherFamily) {
+        if (!maidenSurname.trim() && !maidenName.trim()) {
+          throw new Error('Surname Before Marriage (माहेरचे आडनाव) is required for female members when not linked to another family.');
+        }
+      }
+
+      const effectiveMaiden = maidenSurname.trim() || maidenName.trim() || undefined;
+
+      await onSave({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        marathiName: marathiName.trim() || undefined,
+        maidenName: effectiveMaiden,
+        maidenSurname: effectiveMaiden,
+        maidenFatherName: maidenFatherName.trim() || undefined,
+        gender,
+        generation: Number(generation),
+        birthDate: birthDate || undefined,
+        deathDate: isLiving ? undefined : deathDate || undefined,
+        deathPlace: isLiving ? undefined : deathPlace || undefined,
+        isLiving,
+        isAdopted: Boolean(isAdopted),
+        birthPlace: birthPlace.trim() || undefined,
+        marriageDate: marriageDate || undefined,
+        marriagePlace: marriagePlace.trim() || undefined,
+        spouseId: spouseId || undefined,
+        fatherId: fatherId || undefined,
+        motherId: motherId || undefined,
+        occupation: occupation.trim() || undefined,
+        phone: phone.trim() || undefined,
+        email: email.trim() || undefined,
+        bio: bio.trim() || undefined,
+      });
+
+      onClose();
+    } catch (err: any) {
+      setError(err.message || 'Failed to save member');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!member || !onDelete) return;
+    if (confirm(`Are you sure you want to delete ${member.firstName} ${member.lastName}?`)) {
+      setLoading(true);
+      try {
+        await onDelete(member.id);
+        onClose();
+      } catch (err: any) {
+        setError(err.message || 'Failed to delete');
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
+  const currentFamilyOtherMembers = family.members.filter(m => !member || m.id !== member.id);
+  const otherFamilies = effectiveFamilies.filter(f => f.id !== family.id);
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0, 0, 0, 0.8)',
+        backdropFilter: 'blur(10px)',
+        zIndex: 110,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '1rem',
+      }}
+      onClick={onClose}
+    >
+      <div
+        className="glassmorphism"
+        style={{
+          width: '100%',
+          maxWidth: '680px',
+          maxHeight: '90vh',
+          overflowY: 'auto',
+          padding: '2rem',
+          background: '#0d1523',
+          border: '1px solid rgba(255, 255, 255, 0.15)',
+        }}
+        onClick={e => e.stopPropagation()}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+          <div>
+            <h2 style={{ fontSize: '1.4rem' }}>
+              {member ? 'Edit Family Member' : 'Add New Family Member'}
+            </h2>
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+              In &quot;{family.name}&quot;
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="btn btn-secondary"
+            style={{ padding: '0.4rem', borderRadius: '50%', width: '32px', height: '32px' }}
+          >
+            <FiX />
+          </button>
+        </div>
+
+        {error && (
+          <div
+            style={{
+              padding: '0.75rem',
+              borderRadius: '8px',
+              background: 'rgba(244, 63, 94, 0.15)',
+              color: '#fb7185',
+              fontSize: '0.85rem',
+              marginBottom: '1rem',
+              border: '1px solid rgba(244, 63, 94, 0.3)',
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
+          {/* First & Last Name */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                First Name *
+              </label>
+              <input
+                type="text"
+                required
+                className="form-input"
+                value={firstName}
+                onChange={e => setFirstName(e.target.value)}
+                placeholder="e.g. Rajesh"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Last Name (Surname)
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                value={lastName}
+                onChange={e => setLastName(e.target.value)}
+                placeholder="e.g. Kapoor"
+              />
+            </div>
+          </div>
+
+          {/* Marathi Name (Devanagari) */}
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', color: '#fef08a', marginBottom: '0.4rem', fontWeight: 600 }}>
+              मराठीत नाव (Name in Marathi / Devanagari)
+            </label>
+            <input
+              type="text"
+              className="form-input"
+              value={marathiName}
+              onChange={e => setMarathiName(e.target.value)}
+              placeholder="उदा. डॉ. राजेश कपूर / सौ. मीनाक्षी कुलकर्णी"
+              style={{ borderColor: 'rgba(245, 158, 11, 0.4)' }}
+            />
+          </div>
+
+          {/* Gender, Generation & Adoption */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Gender (Color Grading) *
+              </label>
+              <select
+                className="form-input"
+                value={gender}
+                onChange={e => setGender(e.target.value as Gender)}
+              >
+                <option value="male">♂ Male (Sapphire Blue)</option>
+                <option value="female">♀ Female (Ruby Rose)</option>
+                <option value="other">Other / Non-Binary</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Generation (Tier in Tree) *
+              </label>
+              <select
+                className="form-input"
+                value={generation}
+                onChange={e => setGeneration(Number(e.target.value))}
+              >
+                <option value={1}>Generation 1 (Patriarchs / Elders)</option>
+                <option value={2}>Generation 2 (Children / Partners)</option>
+                <option value={3}>Generation 3 (Grandchildren)</option>
+                <option value={4}>Generation 4 (Great-Grandchildren)</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Kinship Entry Type
+              </label>
+              <select
+                className="form-input"
+                value={isAdopted ? 'adopted' : 'biological'}
+                onChange={e => setIsAdopted(e.target.value === 'adopted')}
+              >
+                <option value="biological">Biological Child</option>
+                <option value="adopted">🌿 Adopted Child</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Maiden / Natal Family Background (Especially for Girls / Women) */}
+          <div
+            style={{
+              padding: '1rem',
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(236, 72, 153, 0.07)',
+              border: '1px solid rgba(236, 72, 153, 0.25)',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                color: '#f472b6',
+                fontWeight: 700,
+                fontSize: '0.88rem',
+                marginBottom: '0.4rem',
+              }}
+            >
+              <FiHome /> Maiden / Natal Family Background (माहेरची माहिती)
+            </div>
+            <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
+              Surname before marriage is required for female members when their natal family is not linked as another tree.
+            </p>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--text-primary)', marginBottom: '0.35rem', fontWeight: 600 }}>
+                  Surname Before Marriage (माहेरचे आडनाव) {gender === 'female' && !isSpouseFromAnotherFamily && '*'}
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={maidenSurname}
+                  onChange={e => {
+                    setMaidenSurname(e.target.value);
+                    setMaidenName(e.target.value);
+                  }}
+                  placeholder="उदा. जोशी / Deshmukh"
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                  Father&apos;s Name Before Marriage (माहेरचे वडिलांचे नाव)
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={maidenFatherName}
+                  onChange={e => setMaidenFatherName(e.target.value)}
+                  placeholder="उदा. विठ्ठलराव / Vitthalrao (Optional)"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Birth Date & Birth Place (Google Maps searchable) */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Birth Date
+              </label>
+              <input
+                type="date"
+                className="form-input"
+                value={birthDate}
+                onChange={e => setBirthDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Birth Place (Google Maps Searchable)
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                value={birthPlace}
+                onChange={e => setBirthPlace(e.target.value)}
+                placeholder="e.g. Pune, Maharashtra"
+              />
+            </div>
+          </div>
+
+          {/* Marriage Date & Marriage Place */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: '#fb7185', marginBottom: '0.4rem' }}>
+                Marriage / Wedding Date
+              </label>
+              <input
+                type="date"
+                className="form-input"
+                value={marriageDate}
+                onChange={e => setMarriageDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: '#fb7185', marginBottom: '0.4rem' }}>
+                Marriage Place (Google Maps Searchable)
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                value={marriagePlace}
+                onChange={e => setMarriagePlace(e.target.value)}
+                placeholder="e.g. Jaipur, Rajasthan"
+              />
+            </div>
+          </div>
+
+          {/* Spouse / Partner Selector (Supports Cross-Family Linking) */}
+          <div
+            style={{
+              padding: '0.9rem',
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(244, 63, 94, 0.05)',
+              border: '1px solid rgba(244, 63, 94, 0.25)',
+            }}
+          >
+            <label style={{ display: 'block', fontSize: '0.85rem', color: '#fb7185', fontWeight: 600, marginBottom: '0.4rem' }}>
+              Spouse / Partner (Can link across different families)
+            </label>
+            <select
+              className="form-input"
+              value={spouseId}
+              onChange={e => setSpouseId(e.target.value)}
+            >
+              <option value="">None / Not in tree</option>
+
+              {/* Current Family */}
+              <optgroup label={`Current Family (${family.name})`}>
+                {currentFamilyOtherMembers.map(m => (
+                  <option key={m.id} value={m.id}>
+                    {m.firstName} {m.lastName} {m.marathiName ? `(${m.marathiName})` : ''} - Gen {m.generation}
+                  </option>
+                ))}
+              </optgroup>
+
+              {/* Other Families */}
+              {otherFamilies.map(f => (
+                <optgroup key={f.id} label={`Family: ${f.name}`}>
+                  {f.members.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.firstName} {m.lastName} {m.marathiName ? `(${m.marathiName})` : ''} [Gen {m.generation}]
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+
+            {/* Cross-Family Spouse Indicator Banner */}
+            {selectedSpouse && (
+              <div
+                style={{
+                  marginTop: '0.65rem',
+                  padding: '0.55rem 0.85rem',
+                  borderRadius: 'var(--radius-sm)',
+                  background: isSpouseFromAnotherFamily ? 'rgba(56, 189, 248, 0.12)' : 'rgba(244, 63, 94, 0.1)',
+                  border: isSpouseFromAnotherFamily ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid rgba(244, 63, 94, 0.2)',
+                  fontSize: '0.82rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  color: isSpouseFromAnotherFamily ? '#7dd3fc' : '#fb7185',
+                }}
+              >
+                <FiLink />
+                <span>
+                  {isSpouseFromAnotherFamily ? (
+                    <>
+                      <strong>Cross-Family Link:</strong> Partnered with <strong>{selectedSpouse.firstName} {selectedSpouse.lastName}</strong> from <em>{selectedSpouseFamily?.name}</em>.
+                    </>
+                  ) : (
+                    <>
+                      Linked with <strong>{selectedSpouse.firstName} {selectedSpouse.lastName}</strong> from this family.
+                    </>
+                  )}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Living Status, Death Date & Death Place */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Living Status
+              </label>
+              <select
+                className="form-input"
+                value={isLiving ? 'living' : 'deceased'}
+                onChange={e => setIsLiving(e.target.value === 'living')}
+              >
+                <option value="living">Living</option>
+                <option value="deceased">Deceased</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Death Date (if deceased)
+              </label>
+              <input
+                type="date"
+                className="form-input"
+                value={deathDate}
+                disabled={isLiving}
+                onChange={e => setDeathDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Deceased Place (Google Maps)
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                value={deathPlace}
+                disabled={isLiving}
+                onChange={e => setDeathPlace(e.target.value)}
+                placeholder="e.g. Mumbai, India"
+              />
+            </div>
+          </div>
+
+          {/* Parents (Father & Mother) */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Father
+              </label>
+              <select
+                className="form-input"
+                value={fatherId}
+                onChange={e => setFatherId(e.target.value)}
+              >
+                <option value="">None / Unknown</option>
+                {currentFamilyOtherMembers
+                  .filter(m => m.gender === 'male' || !m.gender)
+                  .map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.firstName} {m.lastName} (Gen {m.generation})
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Mother
+              </label>
+              <select
+                className="form-input"
+                value={motherId}
+                onChange={e => setMotherId(e.target.value)}
+              >
+                <option value="">None / Unknown</option>
+                {currentFamilyOtherMembers
+                  .filter(m => m.gender === 'female' || !m.gender)
+                  .map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.firstName} {m.lastName} (Gen {m.generation})
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Occupation */}
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+              Occupation / Profession
+            </label>
+            <input
+              type="text"
+              className="form-input"
+              value={occupation}
+              onChange={e => setOccupation(e.target.value)}
+              placeholder="e.g. Software Engineer, Surgeon, Teacher"
+            />
+          </div>
+
+          {/* Contact Details */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Phone Number
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                value={phone}
+                onChange={e => setPhone(e.target.value)}
+                placeholder="+91 98765 43210"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Email Address
+              </label>
+              <input
+                type="email"
+                className="form-input"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                placeholder="name@example.com"
+              />
+            </div>
+          </div>
+
+          {/* Biography */}
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+              Biography / Notes
+            </label>
+            <textarea
+              className="form-input"
+              rows={3}
+              value={bio}
+              onChange={e => setBio(e.target.value)}
+              placeholder="Memories, life story, passions, family contributions..."
+            />
+          </div>
+
+          {/* Action Buttons */}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginTop: '1rem',
+              paddingTop: '1rem',
+              borderTop: '1px solid var(--border-color)',
+            }}
+          >
+            {member && onDelete ? (
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="btn btn-secondary"
+                style={{ color: '#fb7185', borderColor: 'rgba(244, 63, 94, 0.4)' }}
+                disabled={loading}
+              >
+                <FiTrash2 /> Delete Member
+              </button>
+            ) : (
+              <div />
+            )}
+
+            <div style={{ display: 'flex', gap: '0.75rem' }}>
+              <button type="button" onClick={onClose} className="btn btn-secondary" disabled={loading}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-rose" disabled={loading}>
+                <FiSave /> {loading ? 'Saving...' : member ? 'Save Changes' : 'Create Member'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
