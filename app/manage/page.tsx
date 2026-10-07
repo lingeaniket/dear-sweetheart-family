@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Family, FamilyMember, AuthUser } from '@/lib/types';
+import { Family, FamilyMember, AuthUser, getKinshipInFamily } from '@/lib/types';
 import MemberEditModal from '../components/MemberEditModal';
 import FamilyCreateModal from '../components/FamilyCreateModal';
 import {
@@ -333,10 +333,12 @@ export default function ManagePage() {
             style={{ width: 'auto', fontSize: '0.85rem' }}
           >
             <option value="all">All Generations</option>
-            <option value={1}>Generation 1</option>
+            <option value={1}>Generation 1 (Elders)</option>
             <option value={2}>Generation 2</option>
             <option value={3}>Generation 3</option>
             <option value={4}>Generation 4</option>
+            <option value={5}>Generation 5</option>
+            <option value={6}>Generation 6</option>
           </select>
         </div>
       </div>
@@ -471,27 +473,49 @@ export default function ManagePage() {
                           {isMale ? '♂ Male' : isFemale ? '♀ Female' : 'Other'}
                         </span>
                         {/* Kinship / Lineage badge */}
-                        {m.generation === 1 ? (
-                          <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(245, 158, 11, 0.2)', color: '#fef08a' }}>
-                            👑 Gen 1 Elder
-                          </span>
-                        ) : m.isAdopted ? (
-                          <span className="adopted-badge" style={{ padding: '0.15rem 0.45rem', fontSize: '0.68rem' }}>
-                            🌿 Adopted
-                          </span>
-                        ) : (m.fatherId || m.motherId) ? (
-                          <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(56, 189, 248, 0.15)', color: '#7dd3fc' }}>
-                            🧬 Blood
-                          </span>
-                        ) : m.spouseId ? (
-                          <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(244, 63, 94, 0.15)', color: '#fbcfe8' }}>
-                            💍 Spouse
-                          </span>
-                        ) : (
-                          <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.2)', color: '#fca5a5' }}>
-                            ⚠️ Unlinked
-                          </span>
-                        )}
+                        {(() => {
+                          const kin = getKinshipInFamily(m, activeFamily.id, families);
+                          if (kin === 'founder') {
+                            return (
+                              <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(245, 158, 11, 0.2)', color: '#fef08a' }}>
+                                👑 Gen 1 Elder
+                              </span>
+                            );
+                          }
+                          if (kin === 'adopted') {
+                            return (
+                              <span className="adopted-badge" style={{ padding: '0.15rem 0.45rem', fontSize: '0.68rem' }}>
+                                🌿 Adopted
+                              </span>
+                            );
+                          }
+                          if (kin === 'blood') {
+                            return (
+                              <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(56, 189, 248, 0.15)', color: '#7dd3fc' }}>
+                                🧬 Blood
+                              </span>
+                            );
+                          }
+                          if (kin === 'in-law') {
+                            return (
+                              <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(244, 63, 94, 0.2)', color: '#f472b6', fontWeight: 600 }}>
+                                💍 In-Law
+                              </span>
+                            );
+                          }
+                          if (kin === 'spouse') {
+                            return (
+                              <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(244, 63, 94, 0.15)', color: '#fbcfe8' }}>
+                                💍 Spouse
+                              </span>
+                            );
+                          }
+                          return (
+                            <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.2)', color: '#fca5a5' }}>
+                              ⚠️ Unlinked
+                            </span>
+                          );
+                        })()}
                       </div>
                     </td>
 

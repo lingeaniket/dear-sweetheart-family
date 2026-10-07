@@ -1,5 +1,13 @@
 'use client';
-import { FamilyMember, Family, AuthUser, getSpouseIds } from '@/lib/types';
+import {
+  FamilyMember,
+  Family,
+  AuthUser,
+  getSpouseIds,
+  getKinshipInFamily,
+  isCrossCousinMarriage,
+  checkBrothersMarriedToSisters,
+} from '@/lib/types';
 import {
   FiX,
   FiUser,
@@ -41,6 +49,9 @@ export default function MemberDetailView({
 }: MemberDetailViewProps) {
   if (!member) return null;
 
+  // Pool all members across loaded families for cross-family kinship and descendant tracking
+  const allMembersPool = allFamilies.length > 0 ? allFamilies.flatMap(f => f.members) : family.members;
+
   // Resolve all spouses: first in current family, then across all families
   const spouseIds = getSpouseIds(member);
   const resolvedSpouses: { spouse: FamilyMember; spouseFamily: Family; isCrossFamily: boolean }[] = [];
@@ -68,11 +79,35 @@ export default function MemberDetailView({
 
   const spouse = resolvedSpouses[0]?.spouse;
   const spouseFamily = resolvedSpouses[0]?.spouseFamily || family;
-  const isCrossFamilySpouse = Boolean(resolvedSpouses[0]?.isCrossFamily);
-  const father = family.members.find(m => m.id === member.fatherId);
-  const mother = family.members.find(m => m.id === member.motherId);
-  const children = family.members.filter(m => m.fatherId === member.id || m.motherId === member.id);
-  const siblings = family.members.filter(
+  const isCrossFamilySpouse = Boolean(spouse && spouseFamily.id !== family.id);
+
+  // Requirement 5: Member is cross-family in-law if member's familyId is different from current family
+  const isMemberCrossFamilyInLaw = Boolean(member.familyId && member.familyId !== family.id);
+  const memberNativeFamily = isMemberCrossFamilyInLaw
+    ? allFamilies.find(f => f.id === member.familyId) || family
+    : null;
+
+  // Requirement 2: Context-aware kinship in the active family
+  const currentKinship = getKinshipInFamily(member, family.id, allFamilies);
+
+  // Requirement 1: Cross-cousin marriage check (मामाची मुलगी / मामाचा मुलगा)
+  const crossCousinSpouses = resolvedSpouses.filter(({ spouse: sp }) =>
+    isCrossCousinMarriage(member, sp, allMembersPool)
+  );
+
+  // Requirement 7: Two sisters married to two brothers check (साडू / जावा)
+  const brothersSistersMatch = checkBrothersMarriedToSisters(member, allMembersPool);
+
+  // Requirement 3: Immediate kin resolution across all families pool so children & grandchildren
+  // of married daughters / sons are visible in both families
+  const father = allMembersPool.find(m => m.id === member.fatherId);
+  const mother = allMembersPool.find(m => m.id === member.motherId);
+  const children = allMembersPool.filter(m => m.fatherId === member.id || m.motherId === member.id);
+  const childIds = new Set(children.map(c => c.id));
+  const grandChildren = allMembersPool.filter(
+    m => (m.fatherId && childIds.has(m.fatherId)) || (m.motherId && childIds.has(m.motherId))
+  );
+  const siblings = allMembersPool.filter(
     m =>
       m.id !== member.id &&
       ((member.fatherId && m.fatherId === member.fatherId) ||
@@ -83,16 +118,9 @@ export default function MemberDetailView({
   let originalFather: FamilyMember | undefined;
   let originalFatherFamily: Family = family;
   if (member.originalFatherId) {
-    originalFather = family.members.find(m => m.id === member.originalFatherId);
-    if (!originalFather && allFamilies.length > 0) {
-      for (const f of allFamilies) {
-        const found = f.members.find(m => m.id === member.originalFatherId);
-        if (found) {
-          originalFather = found;
-          originalFatherFamily = f;
-          break;
-        }
-      }
+    originalFather = allMembersPool.find(m => m.id === member.originalFatherId);
+    if (originalFather) {
+      originalFatherFamily = allFamilies.find(f => f.members.some(m => m.id === originalFather!.id)) || family;
     }
   }
   const isCrossFamilyOriginalFather = Boolean(originalFather && originalFatherFamily.id !== family.id);
@@ -100,16 +128,9 @@ export default function MemberDetailView({
   let originalMother: FamilyMember | undefined;
   let originalMotherFamily: Family = family;
   if (member.originalMotherId) {
-    originalMother = family.members.find(m => m.id === member.originalMotherId);
-    if (!originalMother && allFamilies.length > 0) {
-      for (const f of allFamilies) {
-        const found = f.members.find(m => m.id === member.originalMotherId);
-        if (found) {
-          originalMother = found;
-          originalMotherFamily = f;
-          break;
-        }
-      }
+    originalMother = allMembersPool.find(m => m.id === member.originalMotherId);
+    if (originalMother) {
+      originalMotherFamily = allFamilies.find(f => f.members.some(m => m.id === originalMother!.id)) || family;
     }
   }
   const isCrossFamilyOriginalMother = Boolean(originalMother && originalMotherFamily.id !== family.id);
@@ -148,7 +169,7 @@ export default function MemberDetailView({
           >
             Gen {member.generation}
           </span>
-          {member.generation === 1 ? (
+          {currentKinship === 'founder' ? (
             <span
               style={{
                 padding: '0.25rem 0.65rem',
@@ -162,11 +183,11 @@ export default function MemberDetailView({
             >
               👑 Founding Patriarch / Matriarch
             </span>
-          ) : member.isAdopted ? (
+          ) : currentKinship === 'adopted' ? (
             <span className="adopted-badge" style={{ padding: '0.25rem 0.6rem' }}>
               🌿 Adopted Member
             </span>
-          ) : (member.fatherId || member.motherId) ? (
+          ) : currentKinship === 'blood' ? (
             <span
               style={{
                 padding: '0.25rem 0.65rem',
@@ -178,9 +199,9 @@ export default function MemberDetailView({
                 border: '1px solid rgba(56, 189, 248, 0.35)',
               }}
             >
-              🧬 Family Member by Blood
+              🧬 Family Member by Blood Lineage
             </span>
-          ) : spouseIds.length > 0 ? (
+          ) : currentKinship === 'in-law' || currentKinship === 'spouse' ? (
             <span
               style={{
                 padding: '0.25rem 0.65rem',
@@ -207,6 +228,24 @@ export default function MemberDetailView({
               }}
             >
               ⚠️ Unlinked (Not Blood Relative)
+            </span>
+          )}
+
+          {/* Requirement 7: Cultural Co-Sister (जावा) / Co-Brother (साडू) Badge */}
+          {brothersSistersMatch.isMatch && (
+            <span
+              style={{
+                padding: '0.25rem 0.65rem',
+                borderRadius: '12px',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                background: isMale ? 'rgba(56, 189, 248, 0.2)' : 'rgba(236, 72, 153, 0.2)',
+                color: isMale ? '#7dd3fc' : '#f472b6',
+                border: `1px solid ${isMale ? 'rgba(56, 189, 248, 0.45)' : 'rgba(236, 72, 153, 0.45)'}`,
+              }}
+              title={brothersSistersMatch.details}
+            >
+              {isMale ? '👬 साडू / Co-Brothers' : '👭 जावा / Co-Sisters'}
             </span>
           )}
         </div>
@@ -346,8 +385,8 @@ export default function MemberDetailView({
         </div>
       </div>
 
-      {/* Cross-Family Spouse Navigation Banner (When married to member in another family) */}
-      {isCrossFamilySpouse && spouse && spouseFamily && (
+      {/* Requirement 5: Cross-Family In-Law Navigation Banner (ONLY when THIS member is an in-law from another family) */}
+      {isMemberCrossFamilyInLaw && memberNativeFamily && (
         <div
           style={{
             background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.16) 0%, rgba(14, 165, 233, 0.08) 100%)',
@@ -362,21 +401,21 @@ export default function MemberDetailView({
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#38bdf8', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <FiLink /> Inter-Family Union
+              <FiLink /> Inter-Family Union (In-Law Member)
             </span>
             <span style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem', borderRadius: '10px', background: 'rgba(56, 189, 248, 0.25)', color: '#bae6fd', fontWeight: 600 }}>
-              Linked Family Tree
+              Original Blood Lineage
             </span>
           </div>
 
           <div style={{ fontSize: '0.92rem', color: 'var(--text-primary)' }}>
-            Married to <strong>{spouse.firstName} {spouse.lastName}</strong> {spouse.marathiName ? `(${spouse.marathiName})` : ''} from <strong>{spouseFamily.name}</strong>.
+            This member is an in-law in <strong>{family.name}</strong>, originally belonging to <strong>{memberNativeFamily.name}</strong>.
           </div>
 
           <button
             type="button"
             onClick={() => {
-              if (onSwitchFamily) onSwitchFamily(spouseFamily.id, spouse.id);
+              if (onSwitchFamily) onSwitchFamily(memberNativeFamily.id, member.id);
             }}
             className="btn btn-rose"
             style={{
@@ -388,8 +427,52 @@ export default function MemberDetailView({
               boxShadow: '0 4px 15px rgba(244, 63, 94, 0.35)',
             }}
           >
-            <FiExternalLink /> Go to {spouseFamily.name} Tree →
+            <FiExternalLink /> Go to {memberNativeFamily.name} Tree →
           </button>
+        </div>
+      )}
+
+      {/* Requirement 1: Cross-Cousin Marriage Info Card */}
+      {crossCousinSpouses.length > 0 && (
+        <div
+          style={{
+            background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.12) 0%, rgba(244, 63, 94, 0.06) 100%)',
+            border: '1px solid rgba(236, 72, 153, 0.35)',
+            borderRadius: 'var(--radius-md)',
+            padding: '0.9rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.35rem',
+          }}
+        >
+          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#f472b6', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <FiHeart /> Cross-Cousin Marriage (मामे-भाचे नाते: मामाची मुलगी / आत्याचा मुलगा)
+          </div>
+          <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)', lineHeight: 1.4 }}>
+            Marriage between brother-sister's children (मामाची मुलगी किंवा आत्याचा मुलगा). Married to <strong>{crossCousinSpouses.map(s => `${s.spouse.firstName} ${s.spouse.lastName}`).join(', ')}</strong>.
+          </div>
+        </div>
+      )}
+
+      {/* Requirement 7: Two sisters married to two brothers */}
+      {brothersSistersMatch.isMatch && (
+        <div
+          style={{
+            background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.12) 0%, rgba(139, 92, 246, 0.06) 100%)',
+            border: '1px solid rgba(168, 85, 247, 0.35)',
+            borderRadius: 'var(--radius-md)',
+            padding: '0.9rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.35rem',
+          }}
+        >
+          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#c084fc', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <span>🤝</span> {brothersSistersMatch.details}
+          </div>
+          <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)', lineHeight: 1.4 }}>
+            Two sisters are married to two brothers of the same family. Corresponding partner pair: <strong>{brothersSistersMatch.partnerPairName}</strong>.
+          </div>
         </div>
       )}
 
@@ -1157,6 +1240,33 @@ export default function MemberDetailView({
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Requirement 3: Grandchildren (नातवंडे - visible in both maternal and paternal families) */}
+          {grandChildren.length > 0 && (
+            <div style={{ marginTop: '0.3rem' }}>
+              <div style={{ fontSize: '0.75rem', color: '#c084fc', fontWeight: 600, marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                <span>✨</span> Grandchildren (नातवंडे - {grandChildren.length})
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                {grandChildren.map(gc => (
+                  <button
+                    key={gc.id}
+                    onClick={() => onSelectMember(gc.id)}
+                    className="btn btn-secondary"
+                    style={{
+                      padding: '0.32rem 0.65rem',
+                      fontSize: '0.78rem',
+                      borderRadius: '16px',
+                      color: gc.gender === 'male' ? 'var(--male-primary)' : 'var(--female-primary)',
+                      borderColor: 'rgba(168, 85, 247, 0.3)',
+                    }}
+                  >
+                    {gc.firstName} {gc.lastName} (Gen {gc.generation})
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

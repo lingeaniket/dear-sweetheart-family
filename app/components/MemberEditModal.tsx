@@ -305,15 +305,26 @@ export default function MemberEditModal({
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
-                Last Name (Surname)
+                {gender === 'female' ? 'Surname / Natal Surname (माहेरचे आडनाव)' : 'Last Name (Surname)'}
               </label>
               <input
                 type="text"
                 className="form-input"
                 value={lastName}
-                onChange={e => setLastName(e.target.value)}
-                placeholder="e.g. Kapoor"
+                onChange={e => {
+                  setLastName(e.target.value);
+                  if (gender === 'female' && !maidenSurname) {
+                    setMaidenSurname(e.target.value);
+                    setMaidenName(e.target.value);
+                  }
+                }}
+                placeholder={gender === 'female' ? "Natal family surname (e.g. Sharma)" : "e.g. Kapoor"}
               />
+              {gender === 'female' && (
+                <span style={{ fontSize: '0.74rem', color: '#f472b6', marginTop: '0.2rem', display: 'block' }}>
+                  ℹ️ Girls retain their natal/original surname from the family they are born into.
+                </span>
+              )}
             </div>
           </div>
 
@@ -357,10 +368,12 @@ export default function MemberEditModal({
                 value={generation}
                 onChange={e => setGeneration(Number(e.target.value))}
               >
-                <option value={1}>Generation 1 (Patriarchs / Elders)</option>
-                <option value={2}>Generation 2 (Children / Partners)</option>
-                <option value={3}>Generation 3 (Grandchildren)</option>
-                <option value={4}>Generation 4 (Great-Grandchildren)</option>
+                <option value={1}>Generation 1 (Patriarchs / Elders / पहिली पिढी)</option>
+                <option value={2}>Generation 2 (Children / Partners / दुसरी पिढी)</option>
+                <option value={3}>Generation 3 (Grandchildren / तिसरी पिढी)</option>
+                <option value={4}>Generation 4 (Great-Grandchildren / चौथी पिढी)</option>
+                <option value={5}>Generation 5 (Great-Great-Grandchildren / पाचवी पिढी)</option>
+                <option value={6}>Generation 6 (Sixth Generation Heirs / सहावी पिढी)</option>
               </select>
             </div>
             <div>
@@ -727,16 +740,34 @@ export default function MemberEditModal({
                 onChange={e => setFatherId(e.target.value)}
               >
                 <option value="">None / Unknown</option>
-                {currentFamilyOtherMembers
-                  .filter(m => m.gender === 'male' || !m.gender)
-                  .map(m => {
-                    const isSpouseOfMother = motherId && getSpouseIds(allMembers.find(mm => mm.id === motherId)).includes(m.id);
-                    return (
-                      <option key={m.id} value={m.id}>
-                        {isSpouseOfMother ? '💖 [Spouse of Mother] ' : ''}{m.firstName} {m.lastName} (Gen {m.generation})
-                      </option>
-                    );
-                  })}
+                <optgroup label={`${family.name} (Current Family)`}>
+                  {currentFamilyOtherMembers
+                    .filter(m => m.gender === 'male' || !m.gender)
+                    .map(m => {
+                      const isSpouseOfMother = motherId && getSpouseIds(allMembers.find(mm => mm.id === motherId)).includes(m.id);
+                      return (
+                        <option key={m.id} value={m.id}>
+                          {isSpouseOfMother ? '💖 [Spouse of Mother] ' : ''}{m.firstName} {m.lastName} (Gen {m.generation})
+                        </option>
+                      );
+                    })}
+                </optgroup>
+                {otherFamilies.map(of => {
+                  const maleMembers = of.members.filter(m => (!member || m.id !== member.id) && (m.gender === 'male' || !m.gender));
+                  if (maleMembers.length === 0) return null;
+                  return (
+                    <optgroup key={of.id} label={`${of.name} (Cross-Family)`}>
+                      {maleMembers.map(m => {
+                        const isSpouseOfMother = motherId && getSpouseIds(allMembers.find(mm => mm.id === motherId)).includes(m.id);
+                        return (
+                          <option key={m.id} value={m.id}>
+                            {isSpouseOfMother ? '💖 [Spouse of Mother] ' : ''}{m.firstName} {m.lastName} (Gen {m.generation})
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  );
+                })}
               </select>
             </div>
             <div>
@@ -749,16 +780,34 @@ export default function MemberEditModal({
                 onChange={e => setMotherId(e.target.value)}
               >
                 <option value="">None / Unknown</option>
-                {currentFamilyOtherMembers
-                  .filter(m => m.gender === 'female' || !m.gender)
-                  .map(m => {
-                    const isSpouseOfFather = fatherId && getSpouseIds(allMembers.find(mm => mm.id === fatherId)).includes(m.id);
-                    return (
-                      <option key={m.id} value={m.id}>
-                        {isSpouseOfFather ? '💖 [Spouse of Father] ' : ''}{m.firstName} {m.lastName} (Gen {m.generation})
-                      </option>
-                    );
-                  })}
+                <optgroup label={`${family.name} (Current Family)`}>
+                  {currentFamilyOtherMembers
+                    .filter(m => m.gender === 'female' || !m.gender)
+                    .map(m => {
+                      const isSpouseOfFather = fatherId && getSpouseIds(allMembers.find(mm => mm.id === fatherId)).includes(m.id);
+                      return (
+                        <option key={m.id} value={m.id}>
+                          {isSpouseOfFather ? '💖 [Spouse of Father] ' : ''}{m.firstName} {m.lastName} (Gen {m.generation})
+                        </option>
+                      );
+                    })}
+                </optgroup>
+                {otherFamilies.map(of => {
+                  const femaleMembers = of.members.filter(m => (!member || m.id !== member.id) && (m.gender === 'female' || !m.gender));
+                  if (femaleMembers.length === 0) return null;
+                  return (
+                    <optgroup key={of.id} label={`${of.name} (Cross-Family)`}>
+                      {femaleMembers.map(m => {
+                        const isSpouseOfFather = fatherId && getSpouseIds(allMembers.find(mm => mm.id === fatherId)).includes(m.id);
+                        return (
+                          <option key={m.id} value={m.id}>
+                            {isSpouseOfFather ? '💖 [Spouse of Father] ' : ''}{m.firstName} {m.lastName} (Gen {m.generation})
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  );
+                })}
               </select>
             </div>
           </div>

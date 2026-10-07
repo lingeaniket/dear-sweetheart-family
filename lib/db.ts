@@ -5,13 +5,12 @@ import connectToDatabase from './mongodb';
 import { FamilyModel } from './models/Family';
 import { FamilyMemberModel } from './models/FamilyMember';
 import { Family, FamilyMember } from './types';
-import { INITIAL_FAMILIES } from './initialData';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DATA_FILE = path.join(DATA_DIR, 'families.json');
 
-// In-memory fallback cache
-let fallbackFamilies: Family[] = JSON.parse(JSON.stringify(INITIAL_FAMILIES));
+// In-memory fallback cache (strictly loaded from database or data/families.json, never initialData.ts)
+let fallbackFamilies: Family[] = [];
 
 function ensureFallbackFile(): void {
   try {
@@ -19,58 +18,16 @@ function ensureFallbackFile(): void {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     if (!fs.existsSync(DATA_FILE)) {
-      fs.writeFileSync(DATA_FILE, JSON.stringify(INITIAL_FAMILIES, null, 2), 'utf-8');
+      fs.writeFileSync(DATA_FILE, JSON.stringify([], null, 2), 'utf-8');
     }
   } catch (err) {
     console.error('Failed to initialize fallback file:', err);
   }
 }
 
-// Auto-seed separate MongoDB tables if empty
-let isSeeded = false;
+// Deliberately no auto-seeding: initialData.ts is never used for any process
 async function ensureDbSeeded() {
-  if (isSeeded) return;
-  try {
-    const conn = await connectToDatabase();
-    if (!conn) return;
-
-    const familyCount = await FamilyModel.countDocuments();
-    if (familyCount === 0) {
-      console.log('Seeding separate families and family_members collections in MongoDB...');
-
-      // 1. Seed families table (metadata only)
-      const familyDocs = INITIAL_FAMILIES.map(f => ({
-        id: f.id,
-        name: f.name,
-        motto: f.motto || '',
-        description: f.description || '',
-        origin: f.origin || '',
-        establishedYear: f.establishedYear,
-        badgeColor: f.badgeColor,
-      }));
-      await FamilyModel.insertMany(familyDocs);
-
-      // 2. Seed family_members table (individual member records with foreign key familyId)
-      const allMemberDocs: any[] = [];
-      INITIAL_FAMILIES.forEach(f => {
-        (f.members || []).forEach(m => {
-          allMemberDocs.push({
-            ...m,
-            familyId: f.id,
-            isAdopted: Boolean(m.isAdopted),
-          });
-        });
-      });
-      await FamilyMemberModel.insertMany(allMemberDocs);
-
-      console.log(
-        `Seeded ${familyDocs.length} families in 'families' table and ${allMemberDocs.length} members in 'family_members' table successfully!`
-      );
-    }
-    isSeeded = true;
-  } catch (err) {
-    console.warn('Could not seed MongoDB, falling back to local storage:', err);
-  }
+  // No-op
 }
 
 /**
@@ -159,7 +116,7 @@ export async function getFamilies(): Promise<Family[]> {
       fallbackFamilies = JSON.parse(raw);
     }
   } catch (e) {
-    fallbackFamilies = INITIAL_FAMILIES;
+    fallbackFamilies = [];
   }
   return fallbackFamilies;
 }
@@ -531,7 +488,7 @@ export async function deleteMember(familyId: string, memberId: string): Promise<
 }
 
 /**
- * Reset both 'families' and 'family_members' tables to original default 5 families with UUIDs
+ * Clear both 'families' and 'family_members' tables
  */
 export async function resetToDefaults(): Promise<Family[]> {
   try {
@@ -539,44 +496,16 @@ export async function resetToDefaults(): Promise<Family[]> {
     if (conn) {
       await FamilyModel.deleteMany({});
       await FamilyMemberModel.deleteMany({});
-
-      // 1. Re-seed families table
-      const familyDocs = INITIAL_FAMILIES.map(f => ({
-        id: f.id,
-        name: f.name,
-        motto: f.motto || '',
-        description: f.description || '',
-        origin: f.origin || '',
-        establishedYear: f.establishedYear,
-        badgeColor: f.badgeColor,
-      }));
-      await FamilyModel.insertMany(familyDocs);
-
-      // 2. Re-seed family_members table
-      const allMemberDocs: any[] = [];
-      INITIAL_FAMILIES.forEach(f => {
-        (f.members || []).forEach(m => {
-          allMemberDocs.push({
-            ...m,
-            familyId: f.id,
-            isAdopted: Boolean(m.isAdopted),
-          });
-        });
-      });
-      await FamilyMemberModel.insertMany(allMemberDocs);
-
-      console.log(
-        `MongoDB reset completed: ${familyDocs.length} families in 'families' table, ${allMemberDocs.length} members in 'family_members' table.`
-      );
+      console.log('MongoDB cleared successfully.');
     }
   } catch (err) {
     console.error('MongoDB resetToDefaults error:', err);
   }
 
-  fallbackFamilies = JSON.parse(JSON.stringify(INITIAL_FAMILIES));
+  fallbackFamilies = [];
   ensureFallbackFile();
   try {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(fallbackFamilies, null, 2), 'utf-8');
+    fs.writeFileSync(DATA_FILE, JSON.stringify([], null, 2), 'utf-8');
   } catch {}
-  return fallbackFamilies;
+  return [];
 }
