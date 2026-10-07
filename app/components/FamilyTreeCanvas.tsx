@@ -1,6 +1,6 @@
 'use client';
-import { useState, useMemo } from 'react';
-import { Family, FamilyMember } from '@/lib/types';
+import React, { useState, useMemo } from 'react';
+import { Family, FamilyMember, getSpouseIds } from '@/lib/types';
 import {
   FiZoomIn,
   FiZoomOut,
@@ -21,6 +21,26 @@ import {
   FiLink,
 } from 'react-icons/fi';
 import { speakMarathi } from '@/lib/speech';
+
+export interface GrandchildSubBranch {
+  member: FamilyMember;
+  spouses: FamilyMember[];
+  children: FamilyMember[];
+}
+
+export interface BranchUnionGroup {
+  spouse?: FamilyMember;
+  label: string;
+  grandchildren: GrandchildSubBranch[];
+}
+
+export interface RootBranch {
+  id: string;
+  child: FamilyMember;
+  spouses: FamilyMember[];
+  unionGroups: BranchUnionGroup[];
+  totalBranchMembers: number;
+}
 
 interface FamilyTreeCanvasProps {
   family: Family;
@@ -46,18 +66,33 @@ export default function FamilyTreeCanvas({
   // State for maximising a specific branch
   const [focusedBranchId, setFocusedBranchId] = useState<string | null>(null);
 
-  // Helper to resolve spouse in current family or across any other family
-  const findSpouseFor = (member: FamilyMember): FamilyMember | undefined => {
-    if (!member.spouseId) return undefined;
-    const same = family.members.find(m => m.id === member.spouseId);
-    if (same) return same;
-    if (allFamilies.length > 0) {
-      for (const f of allFamilies) {
-        const found = f.members.find(m => m.id === member.spouseId);
-        if (found) return found;
+  // Helper to resolve all spouses in current family or across any other family
+  const findSpousesFor = (member: FamilyMember): FamilyMember[] => {
+    const ids = getSpouseIds(member);
+    if (ids.length === 0) return [];
+    const foundMembers: FamilyMember[] = [];
+    const idSet = new Set(ids);
+    for (const id of idSet) {
+      const same = family.members.find(m => m.id === id);
+      if (same) {
+        foundMembers.push(same);
+        continue;
+      }
+      if (allFamilies.length > 0) {
+        for (const f of allFamilies) {
+          const found = f.members.find(m => m.id === id);
+          if (found) {
+            foundMembers.push(found);
+            break;
+          }
+        }
       }
     }
-    return undefined;
+    return foundMembers;
+  };
+
+  const findSpouseFor = (member: FamilyMember): FamilyMember | undefined => {
+    return findSpousesFor(member)[0];
   };
 
   // Find Root Couple (Gen 1 or members without parents)
@@ -67,74 +102,216 @@ export default function FamilyTreeCanvas({
     return family.members.filter(m => !m.fatherId && !m.motherId);
   }, [family.members]);
 
-  // Root primary & spouse
+  // Root primary & all spouses
   const rootCouple = useMemo(() => {
     if (rootMembers.length === 0) return null;
     const primary = rootMembers[0];
-    const spouse = primary.spouseId
-      ? findSpouseFor(primary)
-      : rootMembers.find(m => m.id !== primary.id && m.gender !== primary.gender);
-    return { primary, spouse };
+    const spouses = findSpousesFor(primary);
+    if (spouses.length === 0) {
+      const alt = rootMembers.find(m => m.id !== primary.id && m.gender !== primary.gender);
+      if (alt) spouses.push(alt);
+    }
+    return { primary, spouses };
   }, [rootMembers, family.members, allFamilies]);
 
   // Root Children (Generation 2 / direct children of root couple)
-  const rootChildrenBranches = useMemo(() => {
+  const rootChildrenBranches = useMemo((): RootBranch[] => {
     if (!rootCouple) return [];
     const rootIds = new Set<string>();
     rootIds.add(rootCouple.primary.id);
-    if (rootCouple.spouse) rootIds.add(rootCouple.spouse.id);
+    rootCouple.spouses.forEach(s => rootIds.add(s.id));
 
-    // Find all children whose fatherId or motherId belongs to rootCouple
-    const directChildren = family.members.filter(
-      m =>
+    const isDirectBloodChildOfRoot = (m: FamilyMember) => {
+      return Boolean(
         (m.fatherId && rootIds.has(m.fatherId)) ||
-        (m.motherId && rootIds.has(m.motherId)) ||
-        (m.generation === 2 && !rootIds.has(m.id))
+        (m.motherId && rootIds.has(m.motherId))
+      );
+    };
+
+    // 1. Direct blood children of root couple
+    const bloodChildren = family.members.filter(
+      m => isDirectBloodChildOfRoot(m) && !rootIds.has(m.id)
     );
 
-    // For each child, find their spouse and their children (Gen 3)
-    return directChildren.map(child => {
-      const spouse = findSpouseFor(child);
+    // 2. Identify spouses of blood children so they don't get picked as duplicate separate branch heads
+    const bloodChildIds = new Set(bloodChildren.map(bc => bc.id));
+    const bloodSpouseIds = new Set<string>();
+    bloodChildren.forEach(bc => {
+      getSpouseIds(bc).forEach(sId => bloodSpouseIds.add(sId));
+    });
 
-      // Children of this couple (Gen 3)
-      const childCoupleIds = new Set<string>([child.id]);
-      if (spouse) childCoupleIds.add(spouse.id);
+    // 3. Other Gen 2 candidates: only members who are NOT blood children and NOT spouses of blood children,
+    // AND they must have a link (fatherId, motherId, or spouse) - members without any link are NOT blood relatives!
+    const otherGen2Candidates = family.members.filter(
+      m =>
+        m.generation === 2 &&
+        !rootIds.has(m.id) &&
+        !bloodChildIds.has(m.id) &&
+        !bloodSpouseIds.has(m.id) &&
+        (m.fatherId || m.motherId || getSpouseIds(m).length > 0)
+    );
 
-      const grandchildren = family.members.filter(
-        m =>
-          (m.fatherId && childCoupleIds.has(m.fatherId)) ||
-          (m.motherId && childCoupleIds.has(m.motherId))
-      );
+    const candidateMembers = [...bloodChildren, ...otherGen2Candidates];
 
-      // Group grandchildren into those with spouses and their children (Gen 4)
-      const subBranches = grandchildren.map(gc => {
-        const gcSpouse = findSpouseFor(gc);
+    const processedMemberIds = new Set<string>();
+    const branches: RootBranch[] = [];
 
-        const gcCoupleIds = new Set<string>([gc.id]);
-        if (gcSpouse) gcCoupleIds.add(gcSpouse.id);
+    for (const member of candidateMembers) {
+      if (processedMemberIds.has(member.id)) {
+        continue;
+      }
 
-        const greatGrandchildren = family.members.filter(
-          m =>
+      let primary = member;
+      let branchSpouses = findSpousesFor(member);
+
+      // Determine primary lineage child:
+      // If any spouse is a direct blood child and primary is not, swap so the blood child is primary!
+      const bloodSpouse = branchSpouses.find(s => isDirectBloodChildOfRoot(s));
+      if (bloodSpouse && !isDirectBloodChildOfRoot(primary)) {
+        primary = bloodSpouse;
+        branchSpouses = findSpousesFor(bloodSpouse);
+        if (!branchSpouses.some(s => s.id === member.id)) {
+          branchSpouses.push(member);
+        }
+      }
+
+      // Mark both primary and all spouses as processed so this couple is NEVER processed twice into duplicate branches!
+      processedMemberIds.add(primary.id);
+      branchSpouses.forEach(s => processedMemberIds.add(s.id));
+
+      // Couple IDs for this branch
+      const coupleIds = new Set<string>([primary.id, ...branchSpouses.map(s => s.id)]);
+
+      // Gen 3: Children of this couple branch
+      const isChildOfThisCouple = (m: FamilyMember) => {
+        return Boolean(
+          (m.fatherId && coupleIds.has(m.fatherId)) ||
+          (m.motherId && coupleIds.has(m.motherId))
+        );
+      };
+
+      const grandchildrenCandidates = family.members.filter(m => isChildOfThisCouple(m));
+
+      // Deduplicate grandchildren couples (Gen 3)
+      const processedGcIds = new Set<string>();
+      const subBranches: GrandchildSubBranch[] = [];
+
+      for (const gc of grandchildrenCandidates) {
+        if (processedGcIds.has(gc.id)) {
+          continue;
+        }
+
+        let gcPrimary = gc;
+        let gcSpouses = findSpousesFor(gc);
+
+        // If any spouse is a blood child of this couple and primary is not, prefer spouse as primary
+        const bloodGcPartner = gcSpouses.find(s => isChildOfThisCouple(s));
+        if (bloodGcPartner && !isChildOfThisCouple(gcPrimary)) {
+          gcPrimary = bloodGcPartner;
+          gcSpouses = findSpousesFor(bloodGcPartner);
+          if (!gcSpouses.some(s => s.id === gc.id)) {
+            gcSpouses.push(gc);
+          }
+        }
+
+        processedGcIds.add(gcPrimary.id);
+        gcSpouses.forEach(s => processedGcIds.add(s.id));
+
+        const gcCoupleIds = new Set<string>([gcPrimary.id, ...gcSpouses.map(s => s.id)]);
+
+        const isChildOfGcCouple = (m: FamilyMember) => {
+          return Boolean(
             (m.fatherId && gcCoupleIds.has(m.fatherId)) ||
             (m.motherId && gcCoupleIds.has(m.motherId))
-        );
-
-        return {
-          member: gc,
-          spouse: gcSpouse,
-          children: greatGrandchildren,
+          );
         };
-      });
 
-      return {
-        id: child.id,
-        child,
-        spouse,
-        grandchildren: subBranches,
-        totalBranchMembers: 1 + (spouse ? 1 : 0) + subBranches.reduce((acc, sb) => acc + 1 + (sb.spouse ? 1 : 0) + sb.children.length, 0),
-      };
-    });
+        const greatGrandchildrenCandidates = family.members.filter(m => isChildOfGcCouple(m));
+
+        // Deduplicate great-grandchildren couples (if any)
+        const processedGgcIds = new Set<string>();
+        const deduplicatedGgc: FamilyMember[] = [];
+
+        for (const ggc of greatGrandchildrenCandidates) {
+          if (processedGgcIds.has(ggc.id)) continue;
+          processedGgcIds.add(ggc.id);
+          const ggcSpouses = findSpousesFor(ggc);
+          ggcSpouses.forEach(s => processedGgcIds.add(s.id));
+          deduplicatedGgc.push(ggc);
+        }
+
+        subBranches.push({
+          member: gcPrimary,
+          spouses: gcSpouses,
+          children: deduplicatedGgc,
+        });
+      }
+
+      // Group subBranches into unionGroups based on spouses
+      const unionGroups: BranchUnionGroup[] = [];
+      if (branchSpouses.length <= 1) {
+        const singleSpouse = branchSpouses[0];
+        unionGroups.push({
+          spouse: singleSpouse,
+          label: singleSpouse
+            ? `Children of ${primary.firstName} & ${singleSpouse.firstName}`
+            : `Children of ${primary.firstName}`,
+          grandchildren: subBranches,
+        });
+      } else {
+        const assignedGcIds = new Set<string>();
+        for (const sp of branchSpouses) {
+          const unionGcs = subBranches.filter(sb => {
+            const m = sb.member;
+            return (
+              (m.fatherId === primary.id && m.motherId === sp.id) ||
+              (m.motherId === primary.id && m.fatherId === sp.id) ||
+              (m.fatherId === sp.id && !m.motherId) ||
+              (m.motherId === sp.id && !m.fatherId)
+            );
+          });
+          unionGcs.forEach(ug => assignedGcIds.add(ug.member.id));
+          unionGroups.push({
+            spouse: sp,
+            label: `Children with ${sp.firstName}`,
+            grandchildren: unionGcs,
+          });
+        }
+
+        const unassignedGcs = subBranches.filter(sb => !assignedGcIds.has(sb.member.id));
+        if (unassignedGcs.length > 0) {
+          unionGroups.push({
+            spouse: undefined,
+            label: `Other Children of ${primary.firstName}`,
+            grandchildren: unassignedGcs,
+          });
+        }
+      }
+
+      branches.push({
+        id: primary.id,
+        child: primary,
+        spouses: branchSpouses,
+        unionGroups,
+        totalBranchMembers:
+          1 +
+          branchSpouses.length +
+          subBranches.reduce(
+            (acc, sb) => acc + 1 + sb.spouses.length + sb.children.length,
+            0
+          ),
+      });
+    }
+
+    return branches;
   }, [rootCouple, family.members, allFamilies]);
+
+  // Members in Generation > 1 with no parents and no spouse (not considered blood relatives)
+  const unlinkedMembers = useMemo(() => {
+    return family.members.filter(
+      m => m.generation > 1 && !m.fatherId && !m.motherId && getSpouseIds(m).length === 0
+    );
+  }, [family.members]);
 
   // The currently focused branch object
   const activeFocusedBranch = useMemo(() => {
@@ -393,10 +570,10 @@ export default function FamilyTreeCanvas({
             >
               All Branches Overview
             </button>
-            {rootChildrenBranches.map(({ child, spouse, totalBranchMembers }) => {
+            {rootChildrenBranches.map(({ child, spouses, totalBranchMembers }) => {
               const isFocused = focusedBranchId === child.id;
-              const name = spouse
-                ? `${child.firstName} & ${spouse.firstName}`
+              const name = spouses.length > 0
+                ? `${child.firstName} & ${spouses.map(s => s.firstName).join(' & ')}`
                 : `${child.firstName} ${child.lastName}`;
 
               return (
@@ -494,12 +671,19 @@ export default function FamilyTreeCanvas({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
                         <span style={{ fontSize: '1.25rem' }}>🌿</span>
                         <h2 style={{ fontSize: '1.4rem', color: '#fef08a' }}>
-                          Maximised View: Branch of {activeFocusedBranch.child.firstName} & {activeFocusedBranch.spouse?.firstName || 'Family'}
+                          Maximised View: Branch of {activeFocusedBranch.child.firstName}
+                          {activeFocusedBranch.spouses.length > 0
+                            ? ` & ${activeFocusedBranch.spouses.map(s => s.firstName).join(' & ')}`
+                            : ''}
                         </h2>
                       </div>
                       <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                         <FiCornerDownRight style={{ color: 'var(--accent-gold)' }} />
-                        Lineage: Child of {rootCouple?.primary.firstName} & {rootCouple?.spouse?.firstName || 'Ancestors'} • {activeFocusedBranch.totalBranchMembers} Members in this Branch
+                        Lineage: Child of {rootCouple?.primary.firstName}
+                        {rootCouple && rootCouple.spouses.length > 0
+                          ? ` & ${rootCouple.spouses.map(s => s.firstName).join(' & ')}`
+                          : ' & Ancestors'}{' '}
+                        • {activeFocusedBranch.totalBranchMembers} Members in this Branch
                       </div>
                     </div>
 
@@ -525,8 +709,8 @@ export default function FamilyTreeCanvas({
                   >
                     <BranchContent
                       child={activeFocusedBranch.child}
-                      spouse={activeFocusedBranch.spouse}
-                      grandchildren={activeFocusedBranch.grandchildren}
+                      spouses={activeFocusedBranch.spouses}
+                      unionGroups={activeFocusedBranch.unionGroups}
                       allFamilies={allFamilies}
                       currentFamilyId={family.id}
                       onSwitchFamily={onSwitchFamily}
@@ -559,6 +743,8 @@ export default function FamilyTreeCanvas({
                           borderRadius: '24px',
                           border: '1px solid rgba(245, 158, 11, 0.35)',
                           boxShadow: '0 10px 30px rgba(245, 158, 11, 0.15)',
+                          flexWrap: 'wrap',
+                          justifyContent: 'center',
                         }}
                       >
                         {isMemberVisible(rootCouple.primary) && (
@@ -573,67 +759,70 @@ export default function FamilyTreeCanvas({
                           />
                         )}
 
-                        {rootCouple.spouse && isMemberVisible(rootCouple.spouse) && (
-                          <>
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            >
+                        {rootCouple.spouses.map(rootSpouse => {
+                          if (!isMemberVisible(rootSpouse)) return null;
+                          return (
+                            <React.Fragment key={rootSpouse.id}>
                               <div
                                 style={{
-                                  width: '32px',
-                                  height: '32px',
-                                  borderRadius: '50%',
-                                  background: 'rgba(244, 63, 94, 0.2)',
-                                  border: '1px solid rgba(244, 63, 94, 0.5)',
                                   display: 'flex',
+                                  flexDirection: 'column',
                                   alignItems: 'center',
                                   justifyContent: 'center',
-                                  color: '#fb7185',
-                                  fontSize: '0.9rem',
-                                  boxShadow: '0 0 12px rgba(244, 63, 94, 0.3)',
                                 }}
-                                title="Married Couple"
                               >
-                                <FiHeart />
-                              </div>
-                              <span style={{ fontSize: '0.65rem', color: '#fb7185', marginTop: '2px', fontWeight: 600 }}>
-                                ⚭
-                              </span>
-                              {(rootCouple.primary.marriageDate || rootCouple.spouse.marriageDate) && (
-                                <span
+                                <div
                                   style={{
-                                    fontSize: '0.6rem',
-                                    color: '#fbcfe8',
-                                    background: 'rgba(244, 63, 94, 0.25)',
-                                    border: '1px solid rgba(244, 63, 94, 0.4)',
-                                    padding: '1px 6px',
-                                    borderRadius: '6px',
-                                    whiteSpace: 'nowrap',
-                                    marginTop: '2px',
+                                    width: '32px',
+                                    height: '32px',
+                                    borderRadius: '50%',
+                                    background: 'rgba(244, 63, 94, 0.2)',
+                                    border: '1px solid rgba(244, 63, 94, 0.5)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    color: '#fb7185',
+                                    fontSize: '0.9rem',
+                                    boxShadow: '0 0 12px rgba(244, 63, 94, 0.3)',
                                   }}
-                                  title={`Married: ${rootCouple.primary.marriageDate || rootCouple.spouse.marriageDate}${rootCouple.primary.marriagePlace ? ` at ${rootCouple.primary.marriagePlace}` : ''}`}
+                                  title="Married Couple"
                                 >
-                                  {new Date(rootCouple.primary.marriageDate || rootCouple.spouse.marriageDate!).getFullYear()}
+                                  <FiHeart />
+                                </div>
+                                <span style={{ fontSize: '0.65rem', color: '#fb7185', marginTop: '2px', fontWeight: 600 }}>
+                                  ⚭
                                 </span>
-                              )}
-                            </div>
+                                {(rootCouple.primary.marriageDate || rootSpouse.marriageDate) && (
+                                  <span
+                                    style={{
+                                      fontSize: '0.6rem',
+                                      color: '#fbcfe8',
+                                      background: 'rgba(244, 63, 94, 0.25)',
+                                      border: '1px solid rgba(244, 63, 94, 0.4)',
+                                      padding: '1px 6px',
+                                      borderRadius: '6px',
+                                      whiteSpace: 'nowrap',
+                                      marginTop: '2px',
+                                    }}
+                                    title={`Married: ${rootCouple.primary.marriageDate || rootSpouse.marriageDate}${rootCouple.primary.marriagePlace ? ` at ${rootCouple.primary.marriagePlace}` : ''}`}
+                                  >
+                                    {new Date(rootCouple.primary.marriageDate || rootSpouse.marriageDate!).getFullYear()}
+                                  </span>
+                                )}
+                              </div>
 
-                            <MemberCard
-                              member={rootCouple.spouse}
-                              allFamilies={allFamilies}
-                              currentFamilyId={family.id}
-                              onSwitchFamily={onSwitchFamily}
-                              isSelected={selectedMemberId === rootCouple.spouse.id}
-                              isHighlighted={isMemberHighlighted(rootCouple.spouse)}
-                              onClick={() => onSelectMember(rootCouple.spouse!.id)}
-                            />
-                          </>
-                        )}
+                              <MemberCard
+                                member={rootSpouse}
+                                allFamilies={allFamilies}
+                                currentFamilyId={family.id}
+                                onSwitchFamily={onSwitchFamily}
+                                isSelected={selectedMemberId === rootSpouse.id}
+                                isHighlighted={isMemberHighlighted(rootSpouse)}
+                                onClick={() => onSelectMember(rootSpouse.id)}
+                              />
+                            </React.Fragment>
+                          );
+                        })}
                       </div>
 
                       {/* Vertical Trunk Connector leading to Children Branches */}
@@ -673,11 +862,14 @@ export default function FamilyTreeCanvas({
                           alignItems: 'flex-start',
                         }}
                       >
-                        {rootChildrenBranches.map(({ id, child, spouse, grandchildren, totalBranchMembers }) => {
+                        {rootChildrenBranches.map(({ id, child, spouses, unionGroups, totalBranchMembers }) => {
                           const childVisible = isMemberVisible(child);
-                          const spouseVisible = spouse ? isMemberVisible(spouse) : false;
+                          const anySpouseVisible = spouses.some(s => isMemberVisible(s));
+                          const hasChildren = unionGroups.some(ug => ug.grandchildren.length > 0);
 
-                          if (!childVisible && !spouseVisible && grandchildren.length === 0) return null;
+                          if (!childVisible && !anySpouseVisible && !hasChildren) return null;
+
+                          const totalGcs = unionGroups.reduce((acc, ug) => acc + ug.grandchildren.length, 0);
 
                           return (
                             <div
@@ -687,8 +879,8 @@ export default function FamilyTreeCanvas({
                                 display: 'flex',
                                 flexDirection: 'column',
                                 alignItems: 'center',
-                                minWidth: grandchildren.length > 1 ? `${grandchildren.length * 240 + 60}px` : '320px',
-                                maxWidth: '780px',
+                                minWidth: totalGcs > 1 ? `${Math.max(340, totalGcs * 240 + 60)}px` : '320px',
+                                maxWidth: '860px',
                               }}
                             >
                               {/* Branch Header with Title Pill and Maximise Button */}
@@ -710,7 +902,10 @@ export default function FamilyTreeCanvas({
                                   title="Click to maximise this branch"
                                 >
                                   <FiGitBranch style={{ color: 'var(--accent-gold)' }} />
-                                  <span>Branch of {child.firstName} & {spouse?.firstName || 'Family'}</span>
+                                  <span>
+                                    Branch of {child.firstName}
+                                    {spouses.length > 0 ? ` & ${spouses.map(s => s.firstName).join(' & ')}` : ''}
+                                  </span>
                                   <span style={{ opacity: 0.6 }}>• {totalBranchMembers}</span>
                                 </div>
 
@@ -726,8 +921,8 @@ export default function FamilyTreeCanvas({
                               {/* Branch Inner Content */}
                               <BranchContent
                                 child={child}
-                                spouse={spouse}
-                                grandchildren={grandchildren}
+                                spouses={spouses}
+                                unionGroups={unionGroups}
                                 allFamilies={allFamilies}
                                 currentFamilyId={family.id}
                                 onSwitchFamily={onSwitchFamily}
@@ -794,6 +989,65 @@ export default function FamilyTreeCanvas({
               })}
             </div>
           )}
+
+          {/* ========================================================================= */}
+          {/* UNLINKED MEMBERS (Generation > 1 without Father / Mother / Spouse)         */}
+          {/* ========================================================================= */}
+          {unlinkedMembers.length > 0 && (
+            <div
+              style={{
+                marginTop: '4rem',
+                width: '100%',
+                maxWidth: '960px',
+                padding: '1.75rem',
+                borderRadius: '24px',
+                background: 'rgba(239, 68, 68, 0.05)',
+                border: '1px dashed rgba(239, 68, 68, 0.35)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '1.25rem',
+                boxShadow: '0 8px 30px rgba(0,0,0,0.3)',
+              }}
+            >
+              <div style={{ textAlign: 'center' }}>
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                    color: '#fca5a5',
+                    fontWeight: 700,
+                    fontSize: '1rem',
+                    marginBottom: '0.35rem',
+                  }}
+                >
+                  <span style={{ fontSize: '1.1rem' }}>⚠️</span>
+                  <span>Unlinked Members ({unlinkedMembers.length})</span>
+                </div>
+                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: 0, maxWidth: '680px', lineHeight: 1.5 }}>
+                  These members in Generation II+ do not have a Father, Mother, or Spouse linked. They are <strong>not considered family members by blood</strong> without biological parents in the family. Click any member to edit and link their lineage.
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '1.25rem' }}>
+                {unlinkedMembers.map(member => (
+                  isMemberVisible(member) && (
+                    <MemberCard
+                      key={member.id}
+                      member={member}
+                      allFamilies={allFamilies}
+                      currentFamilyId={family.id}
+                      onSwitchFamily={onSwitchFamily}
+                      isSelected={selectedMemberId === member.id}
+                      isHighlighted={isMemberHighlighted(member)}
+                      onClick={() => onSelectMember(member.id)}
+                    />
+                  )
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -805,8 +1059,8 @@ export default function FamilyTreeCanvas({
 // ----------------------------------------------------------------------
 function BranchContent({
   child,
-  spouse,
-  grandchildren,
+  spouses = [],
+  unionGroups = [],
   allFamilies = [],
   currentFamilyId,
   onSwitchFamily,
@@ -817,12 +1071,8 @@ function BranchContent({
   isMaximised,
 }: {
   child: FamilyMember;
-  spouse?: FamilyMember;
-  grandchildren: {
-    member: FamilyMember;
-    spouse?: FamilyMember;
-    children: FamilyMember[];
-  }[];
+  spouses?: FamilyMember[];
+  unionGroups: BranchUnionGroup[];
   allFamilies?: Family[];
   currentFamilyId?: string;
   onSwitchFamily?: (familyId: string, memberId?: string) => void;
@@ -833,11 +1083,10 @@ function BranchContent({
   isMaximised: boolean;
 }) {
   const childVisible = isMemberVisible(child);
-  const spouseVisible = spouse ? isMemberVisible(spouse) : false;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
-      {/* Branch Parents / Couple (e.g. Son A + Wife D) */}
+      {/* Branch Parents / Couple (e.g. Son A + Multi-spouses) */}
       <div
         style={{
           display: 'flex',
@@ -848,6 +1097,8 @@ function BranchContent({
           borderRadius: '24px',
           border: '1px solid rgba(255, 255, 255, 0.12)',
           boxShadow: isMaximised ? '0 12px 30px rgba(0,0,0,0.5)' : '0 8px 24px rgba(0,0,0,0.3)',
+          flexWrap: 'wrap',
+          justifyContent: 'center',
         }}
       >
         {childVisible && (
@@ -862,251 +1113,269 @@ function BranchContent({
           />
         )}
 
-        {spouse && spouseVisible && (
-          <>
+        {spouses.map(sp => {
+          if (!isMemberVisible(sp)) return null;
+          return (
+            <React.Fragment key={sp.id}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <div
+                  style={{
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '50%',
+                    background: 'rgba(244, 63, 94, 0.2)',
+                    border: '1px solid rgba(244, 63, 94, 0.5)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#fb7185',
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  <FiHeart />
+                </div>
+                <span style={{ fontSize: '0.62rem', color: '#fb7185', marginTop: '2px', fontWeight: 600 }}>
+                  ⚭
+                </span>
+                {(child.marriageDate || sp.marriageDate) && (
+                  <span
+                    style={{
+                      fontSize: '0.58rem',
+                      color: '#fbcfe8',
+                      background: 'rgba(244, 63, 94, 0.25)',
+                      border: '1px solid rgba(244, 63, 94, 0.35)',
+                      padding: '1px 5px',
+                      borderRadius: '6px',
+                      whiteSpace: 'nowrap',
+                      marginTop: '2px',
+                    }}
+                    title={`Married: ${child.marriageDate || sp.marriageDate}${child.marriagePlace ? ` at ${child.marriagePlace}` : ''}`}
+                  >
+                    {new Date(child.marriageDate || sp.marriageDate!).getFullYear()}
+                  </span>
+                )}
+              </div>
+
+              <MemberCard
+                member={sp}
+                allFamilies={allFamilies}
+                currentFamilyId={currentFamilyId}
+                onSwitchFamily={onSwitchFamily}
+                isSelected={selectedMemberId === sp.id}
+                isHighlighted={isMemberHighlighted(sp)}
+                onClick={() => onSelectMember(sp.id)}
+              />
+            </React.Fragment>
+          );
+        })}
+      </div>
+
+      {/* Children of this Branch grouped by spouse union */}
+      {unionGroups.map((ug, ugIdx) => {
+        if (ug.grandchildren.length === 0) return null;
+
+        return (
+          <div
+            key={ug.spouse?.id || `unassigned-${ugIdx}`}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              width: '100%',
+              marginTop: isMaximised ? '2rem' : '1.25rem',
+            }}
+          >
+            {/* Vertical connector down to children */}
+            <div
+              style={{
+                height: isMaximised ? '2.5rem' : '1.75rem',
+                width: '2px',
+                background: 'linear-gradient(to bottom, rgba(56, 189, 248, 0.6), rgba(244, 63, 94, 0.6))',
+              }}
+            />
+
+            <div
+              style={{
+                fontSize: '0.74rem',
+                textTransform: 'uppercase',
+                letterSpacing: '0.08em',
+                fontWeight: 700,
+                color: ug.spouse ? '#fbcfe8' : 'var(--text-secondary)',
+                marginBottom: '1rem',
+                background: ug.spouse ? 'rgba(244, 63, 94, 0.12)' : 'rgba(0,0,0,0.35)',
+                padding: '0.35rem 0.95rem',
+                borderRadius: '14px',
+                border: ug.spouse ? '1px solid rgba(244, 63, 94, 0.35)' : '1px solid rgba(255,255,255,0.06)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+              }}
+            >
+              <span>{ug.spouse ? '🌿' : '🌱'}</span>
+              <span>{ug.label} ({ug.grandchildren.length})</span>
+            </div>
+
+            {/* Row of Children */}
             <div
               style={{
                 display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
+                flexWrap: 'wrap',
                 justifyContent: 'center',
+                gap: isMaximised ? '2.5rem' : '1.5rem',
+                width: '100%',
               }}
             >
-              <div
-                style={{
-                  width: '30px',
-                  height: '30px',
-                  borderRadius: '50%',
-                  background: 'rgba(244, 63, 94, 0.2)',
-                  border: '1px solid rgba(244, 63, 94, 0.5)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#fb7185',
-                  fontSize: '0.85rem',
-                }}
-              >
-                <FiHeart />
-              </div>
-              <span style={{ fontSize: '0.62rem', color: '#fb7185', marginTop: '2px', fontWeight: 600 }}>
-                ⚭
-              </span>
-              {(child.marriageDate || spouse.marriageDate) && (
-                <span
-                  style={{
-                    fontSize: '0.58rem',
-                    color: '#fbcfe8',
-                    background: 'rgba(244, 63, 94, 0.25)',
-                    border: '1px solid rgba(244, 63, 94, 0.35)',
-                    padding: '1px 5px',
-                    borderRadius: '6px',
-                    whiteSpace: 'nowrap',
-                    marginTop: '2px',
-                  }}
-                  title={`Married: ${child.marriageDate || spouse.marriageDate}${child.marriagePlace ? ` at ${child.marriagePlace}` : ''}`}
-                >
-                  {new Date(child.marriageDate || spouse.marriageDate!).getFullYear()}
-                </span>
-              )}
-            </div>
+              {ug.grandchildren.map(({ member: gcMember, spouses: gcSpouses, children: greatGrandchildren }) => {
+                const gcVisible = isMemberVisible(gcMember);
+                const anyGcSpouseVisible = gcSpouses.some(s => isMemberVisible(s));
 
-            <MemberCard
-              member={spouse}
-              allFamilies={allFamilies}
-              currentFamilyId={currentFamilyId}
-              onSwitchFamily={onSwitchFamily}
-              isSelected={selectedMemberId === spouse.id}
-              isHighlighted={isMemberHighlighted(spouse)}
-              onClick={() => onSelectMember(spouse.id)}
-            />
-          </>
-        )}
-      </div>
+                if (!gcVisible && !anyGcSpouseVisible) return null;
 
-      {/* Children of this Couple Branch (e.g. 3 Children) */}
-      {grandchildren.length > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            width: '100%',
-            marginTop: isMaximised ? '2rem' : '1.25rem',
-          }}
-        >
-          {/* Vertical connector down to children */}
-          <div
-            style={{
-              height: isMaximised ? '3rem' : '2rem',
-              width: '2px',
-              background: 'linear-gradient(to bottom, rgba(56, 189, 248, 0.6), rgba(244, 63, 94, 0.6))',
-            }}
-          />
-
-          <div
-            style={{
-              fontSize: '0.74rem',
-              textTransform: 'uppercase',
-              letterSpacing: '0.08em',
-              color: 'var(--text-secondary)',
-              marginBottom: '1rem',
-              background: 'rgba(0,0,0,0.35)',
-              padding: '0.3rem 0.85rem',
-              borderRadius: '12px',
-              border: '1px solid rgba(255,255,255,0.06)',
-            }}
-          >
-            Children of {child.firstName} & {spouse?.firstName || 'Partner'} ({grandchildren.length})
-          </div>
-
-          {/* Row of Children */}
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: isMaximised ? 'wrap' : 'wrap',
-              justifyContent: 'center',
-              gap: isMaximised ? '2.5rem' : '1.5rem',
-              width: '100%',
-            }}
-          >
-            {grandchildren.map(({ member: gcMember, spouse: gcSpouse, children: greatGrandchildren }) => {
-              const gcVisible = isMemberVisible(gcMember);
-              const gcSpouseVisible = gcSpouse ? isMemberVisible(gcSpouse) : false;
-
-              if (!gcVisible && !gcSpouseVisible) return null;
-
-              return (
-                <div
-                  key={gcMember.id}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '0.85rem',
-                    background: isMaximised ? 'rgba(255, 255, 255, 0.02)' : 'transparent',
-                    padding: isMaximised ? '1.25rem' : '0',
-                    borderRadius: '20px',
-                    border: isMaximised ? '1px solid rgba(255, 255, 255, 0.07)' : 'none',
-                  }}
-                >
-                  {/* Child (or couple if married) */}
+                return (
                   <div
+                    key={gcMember.id}
                     style={{
                       display: 'flex',
+                      flexDirection: 'column',
                       alignItems: 'center',
-                      gap: '0.65rem',
-                      background: gcSpouse ? 'rgba(0,0,0,0.3)' : 'transparent',
-                      padding: gcSpouse ? '0.6rem 0.85rem' : '0',
-                      borderRadius: '16px',
-                      border: gcSpouse ? '1px dashed rgba(255,255,255,0.12)' : 'none',
+                      gap: '0.85rem',
+                      background: isMaximised ? 'rgba(255, 255, 255, 0.02)' : 'transparent',
+                      padding: isMaximised ? '1.25rem' : '0',
+                      borderRadius: '20px',
+                      border: isMaximised ? '1px solid rgba(255, 255, 255, 0.07)' : 'none',
                     }}
                   >
-                    {gcVisible && (
-                      <MemberCard
-                        member={gcMember}
-                        allFamilies={allFamilies}
-                        currentFamilyId={currentFamilyId}
-                        onSwitchFamily={onSwitchFamily}
-                        isSelected={selectedMemberId === gcMember.id}
-                        isHighlighted={isMemberHighlighted(gcMember)}
-                        onClick={() => onSelectMember(gcMember.id)}
-                      />
-                    )}
-
-                    {gcSpouse && gcSpouseVisible && (
-                      <>
-                        <div
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                          }}
-                        >
-                          <FiHeart style={{ color: '#fb7185', fontSize: '0.78rem' }} />
-                          <span style={{ fontSize: '0.6rem', color: '#fb7185' }}>⚭</span>
-                          {(gcMember.marriageDate || gcSpouse.marriageDate) && (
-                            <span
-                              style={{
-                                fontSize: '0.56rem',
-                                color: '#fbcfe8',
-                                background: 'rgba(244, 63, 94, 0.25)',
-                                padding: '1px 4px',
-                                borderRadius: '4px',
-                                whiteSpace: 'nowrap',
-                                marginTop: '1px',
-                              }}
-                            >
-                              {new Date(gcMember.marriageDate || gcSpouse.marriageDate!).getFullYear()}
-                            </span>
-                          )}
-                        </div>
-
-                        <MemberCard
-                          member={gcSpouse}
-                          allFamilies={allFamilies}
-                          currentFamilyId={currentFamilyId}
-                          onSwitchFamily={onSwitchFamily}
-                          isSelected={selectedMemberId === gcSpouse.id}
-                          isHighlighted={isMemberHighlighted(gcSpouse)}
-                          onClick={() => onSelectMember(gcSpouse.id)}
-                        />
-                      </>
-                    )}
-                  </div>
-
-                  {/* Great-grandchildren (Generation 4 under this child) */}
-                  {greatGrandchildren.length > 0 && (
+                    {/* Child (or couple with all spouses if married) */}
                     <div
                       style={{
                         display: 'flex',
-                        flexDirection: 'column',
                         alignItems: 'center',
-                        marginTop: '0.5rem',
-                        width: '100%',
+                        gap: '0.65rem',
+                        background: gcSpouses.length > 0 ? 'rgba(0,0,0,0.3)' : 'transparent',
+                        padding: gcSpouses.length > 0 ? '0.6rem 0.85rem' : '0',
+                        borderRadius: '16px',
+                        border: gcSpouses.length > 0 ? '1px dashed rgba(255,255,255,0.12)' : 'none',
+                        flexWrap: 'wrap',
+                        justifyContent: 'center',
                       }}
                     >
-                      <div
-                        style={{
-                          height: '1.5rem',
-                          width: '2px',
-                          background: 'rgba(255,255,255,0.25)',
-                          marginBottom: '0.5rem',
-                        }}
-                      />
-                      <div
-                        style={{
-                          fontSize: '0.68rem',
-                          color: 'var(--text-muted)',
-                          textTransform: 'uppercase',
-                          marginBottom: '0.5rem',
-                        }}
-                      >
-                        Grandchildren ({greatGrandchildren.length})
-                      </div>
-                      <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-                        {greatGrandchildren.map(ggc => (
-                          isMemberVisible(ggc) && (
+                      {gcVisible && (
+                        <MemberCard
+                          member={gcMember}
+                          allFamilies={allFamilies}
+                          currentFamilyId={currentFamilyId}
+                          onSwitchFamily={onSwitchFamily}
+                          isSelected={selectedMemberId === gcMember.id}
+                          isHighlighted={isMemberHighlighted(gcMember)}
+                          onClick={() => onSelectMember(gcMember.id)}
+                        />
+                      )}
+
+                      {gcSpouses.map(gcSpouse => {
+                        if (!isMemberVisible(gcSpouse)) return null;
+                        return (
+                          <React.Fragment key={gcSpouse.id}>
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                              }}
+                            >
+                              <FiHeart style={{ color: '#fb7185', fontSize: '0.78rem' }} />
+                              <span style={{ fontSize: '0.6rem', color: '#fb7185' }}>⚭</span>
+                              {(gcMember.marriageDate || gcSpouse.marriageDate) && (
+                                <span
+                                  style={{
+                                    fontSize: '0.56rem',
+                                    color: '#fbcfe8',
+                                    background: 'rgba(244, 63, 94, 0.25)',
+                                    padding: '1px 4px',
+                                    borderRadius: '4px',
+                                    whiteSpace: 'nowrap',
+                                    marginTop: '1px',
+                                  }}
+                                >
+                                  {new Date(gcMember.marriageDate || gcSpouse.marriageDate!).getFullYear()}
+                                </span>
+                              )}
+                            </div>
+
                             <MemberCard
-                              key={ggc.id}
-                              member={ggc}
+                              member={gcSpouse}
                               allFamilies={allFamilies}
                               currentFamilyId={currentFamilyId}
                               onSwitchFamily={onSwitchFamily}
-                              isSelected={selectedMemberId === ggc.id}
-                              isHighlighted={isMemberHighlighted(ggc)}
-                              onClick={() => onSelectMember(ggc.id)}
+                              isSelected={selectedMemberId === gcSpouse.id}
+                              isHighlighted={isMemberHighlighted(gcSpouse)}
+                              onClick={() => onSelectMember(gcSpouse.id)}
                             />
-                          )
-                        ))}
-                      </div>
+                          </React.Fragment>
+                        );
+                      })}
                     </div>
-                  )}
-                </div>
-              );
-            })}
+
+                    {/* Great-Grandchildren */}
+                    {greatGrandchildren.length > 0 && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          marginTop: '0.25rem',
+                        }}
+                      >
+                        <div
+                          style={{
+                            height: '1rem',
+                            width: '2px',
+                            background: 'rgba(56, 189, 248, 0.4)',
+                          }}
+                        />
+                        <div
+                          style={{
+                            fontSize: '0.64rem',
+                            color: 'var(--text-secondary)',
+                            background: 'rgba(0,0,0,0.3)',
+                            padding: '0.15rem 0.5rem',
+                            borderRadius: '8px',
+                          }}
+                        >
+                          Generation IV ({greatGrandchildren.length})
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', justifyContent: 'center' }}>
+                          {greatGrandchildren.map(ggc => (
+                            isMemberVisible(ggc) && (
+                              <MemberCard
+                                key={ggc.id}
+                                member={ggc}
+                                allFamilies={allFamilies}
+                                currentFamilyId={currentFamilyId}
+                                onSwitchFamily={onSwitchFamily}
+                                isSelected={selectedMemberId === ggc.id}
+                                isHighlighted={isMemberHighlighted(ggc)}
+                                onClick={() => onSelectMember(ggc.id)}
+                              />
+                            )
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })}
     </div>
   );
 }
@@ -1136,17 +1405,20 @@ function MemberCard({
 
   // Check if married to a spouse present in any of the other given families
   const crossFamilySpouseInfo = useMemo(() => {
-    if (!member.spouseId || !allFamilies || allFamilies.length === 0) return null;
+    const sIds = getSpouseIds(member);
+    if (sIds.length === 0 || !allFamilies || allFamilies.length === 0) return null;
     for (const f of allFamilies) {
       if (f.id !== currentFamilyId) {
-        const found = f.members.find(m => m.id === member.spouseId);
-        if (found) {
-          return { spouse: found, spouseFamily: f };
+        for (const sId of sIds) {
+          const found = f.members.find(m => m.id === sId);
+          if (found) {
+            return { spouse: found, spouseFamily: f };
+          }
         }
       }
     }
     return null;
-  }, [member.spouseId, allFamilies, currentFamilyId]);
+  }, [member, allFamilies, currentFamilyId]);
 
   const cardClass = isMale
     ? 'member-card-male'
@@ -1172,26 +1444,90 @@ function MemberCard({
         transform: isSelected ? 'translateY(-4px) scale(1.03)' : undefined,
       }}
     >
-      {/* Top badges: Gender, Adopted, Living */}
+      {/* Top badges: Gender, Kinship / Blood status, Living */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.55rem', gap: '0.25rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
           <span
             className={isMale ? 'gender-badge-male' : isFemale ? 'gender-badge-female' : ''}
             style={{
-              fontSize: '0.7rem',
+              fontSize: '0.68rem',
               fontWeight: 700,
-              padding: '0.2rem 0.5rem',
-              borderRadius: '10px',
+              padding: '0.18rem 0.45rem',
+              borderRadius: '8px',
               textTransform: 'uppercase',
             }}
           >
             {isMale ? '♂ Male' : isFemale ? '♀ Female' : 'Other'}
           </span>
 
-          {/* ADOPTED ENTRY BADGE */}
-          {member.isAdopted && (
+          {/* KINSHIP / BLOOD STATUS BADGE */}
+          {member.generation === 1 ? (
+            <span
+              style={{
+                fontSize: '0.64rem',
+                fontWeight: 700,
+                padding: '0.15rem 0.45rem',
+                borderRadius: '8px',
+                background: 'rgba(245, 158, 11, 0.2)',
+                color: '#fef08a',
+                border: '1px solid rgba(245, 158, 11, 0.4)',
+              }}
+              title="Generation 1 Founding Elder"
+            >
+              👑 Gen 1 Elder
+            </span>
+          ) : member.isAdopted ? (
             <span className="adopted-badge" title="Adopted into the family">
               🌿 Adopted
+            </span>
+          ) : (member.fatherId || member.motherId) ? (
+            <span
+              style={{
+                fontSize: '0.64rem',
+                fontWeight: 700,
+                padding: '0.15rem 0.45rem',
+                borderRadius: '8px',
+                background: 'rgba(56, 189, 248, 0.18)',
+                color: '#7dd3fc',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+              }}
+              title="Family member by blood lineage"
+            >
+              🧬 Blood
+            </span>
+          ) : getSpouseIds(member).length > 0 ? (
+            <span
+              style={{
+                fontSize: '0.64rem',
+                fontWeight: 700,
+                padding: '0.15rem 0.45rem',
+                borderRadius: '8px',
+                background: 'rgba(244, 63, 94, 0.18)',
+                color: '#fbcfe8',
+                border: '1px solid rgba(244, 63, 94, 0.35)',
+              }}
+              title={
+                getSpouseIds(member).length > 1
+                  ? `Family member by marriage (${getSpouseIds(member).length} partners)`
+                  : 'Family member by marriage (Spouse / Partner)'
+              }
+            >
+              💍 In-Law
+            </span>
+          ) : (
+            <span
+              style={{
+                fontSize: '0.64rem',
+                fontWeight: 700,
+                padding: '0.15rem 0.45rem',
+                borderRadius: '8px',
+                background: 'rgba(239, 68, 68, 0.2)',
+                color: '#fca5a5',
+                border: '1px solid rgba(239, 68, 68, 0.4)',
+              }}
+              title="Not considered family member by blood without father, mother, or spouse"
+            >
+              ⚠️ Unlinked
             </span>
           )}
         </div>

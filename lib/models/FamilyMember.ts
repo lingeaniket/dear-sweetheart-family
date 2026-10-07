@@ -21,7 +21,8 @@ export interface IFamilyMemberDoc extends Document {
   deathDate?: string;
   deathPlace?: string;
   isLiving: boolean;
-  spouseId?: string; // UUID v4
+  spouseId?: string; // UUID v4 (primary spouse)
+  spouseIds?: string[]; // Array of UUIDs for multiple spouses
   fatherId?: string; // UUID v4
   motherId?: string; // UUID v4
   occupation?: string;
@@ -59,6 +60,7 @@ const FamilyMemberSchema = new Schema<IFamilyMemberDoc>(
     deathPlace: { type: String },
     isLiving: { type: Boolean, default: true },
     spouseId: { type: String },
+    spouseIds: [{ type: String }],
     fatherId: { type: String },
     motherId: { type: String },
     occupation: { type: String },

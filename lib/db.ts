@@ -321,12 +321,24 @@ export async function addMember(familyId: string, member: FamilyMember): Promise
         { upsert: true, new: true, setDefaultsOnInsert: true }
       );
 
-      // Reciprocal spouse linking (works across any family)
-      if (member.spouseId) {
-        await FamilyMemberModel.updateOne(
-          { id: member.spouseId },
-          { $set: { spouseId: member.id } }
+      // Reciprocal spouse linking for multiple spouses (works across any family)
+      const targetSpouseIds = Array.isArray(member.spouseIds) && member.spouseIds.length > 0
+        ? member.spouseIds
+        : member.spouseId ? [member.spouseId] : [];
+
+      if (targetSpouseIds.length > 0) {
+        // Add member.id to all target spouses' spouseIds
+        await FamilyMemberModel.updateMany(
+          { id: { $in: targetSpouseIds } },
+          { $addToSet: { spouseIds: member.id } }
         );
+        // Also update primary spouseId on spouses if not set
+        for (const sid of targetSpouseIds) {
+          await FamilyMemberModel.updateOne(
+            { id: sid, spouseId: { $exists: false } },
+            { $set: { spouseId: member.id } }
+          );
+        }
       }
 
       return member;
@@ -339,10 +351,18 @@ export async function addMember(familyId: string, member: FamilyMember): Promise
   if (!fam) throw new Error(`Family ${familyId} not found`);
   fam.members.push(member);
 
-  if (member.spouseId) {
+  const targetSpouseIds = Array.isArray(member.spouseIds) && member.spouseIds.length > 0
+    ? member.spouseIds
+    : member.spouseId ? [member.spouseId] : [];
+
+  if (targetSpouseIds.length > 0) {
     fallbackFamilies.forEach(f => {
       f.members.forEach(m => {
-        if (m.id === member.spouseId) m.spouseId = member.id;
+        if (targetSpouseIds.includes(m.id)) {
+          if (!m.spouseIds) m.spouseIds = m.spouseId ? [m.spouseId] : [];
+          if (!m.spouseIds.includes(member.id)) m.spouseIds.push(member.id);
+          if (!m.spouseId) m.spouseId = member.id;
+        }
       });
     });
   }
@@ -372,20 +392,36 @@ export async function updateMember(
         { new: true }
       ).lean();
 
-      // Reciprocal spouse linking across families
-      if ('spouseId' in data) {
-        // 1. Unset old spouse links pointing to this member
+      // Reciprocal spouse linking across families (supports multiple spouses)
+      if ('spouseIds' in data || 'spouseId' in data) {
+        const newSpouseIds = Array.isArray(data.spouseIds)
+          ? data.spouseIds
+          : data.spouseId ? [data.spouseId] : [];
+
+        // 1. Add memberId to newly linked spouses
+        if (newSpouseIds.length > 0) {
+          await FamilyMemberModel.updateMany(
+            { id: { $in: newSpouseIds } },
+            { $addToSet: { spouseIds: memberId } }
+          );
+          for (const sid of newSpouseIds) {
+            await FamilyMemberModel.updateOne(
+              { id: sid, spouseId: { $exists: false } },
+              { $set: { spouseId: memberId } }
+            );
+          }
+        }
+
+        // 2. Remove memberId from any spouses no longer in newSpouseIds
         await FamilyMemberModel.updateMany(
-          { spouseId: memberId, id: { $ne: data.spouseId || '' } },
+          { id: { $nin: newSpouseIds }, spouseIds: memberId },
+          { $pull: { spouseIds: memberId } }
+        );
+        // Also unset legacy spouseId if it pointed to memberId and not in newSpouseIds
+        await FamilyMemberModel.updateMany(
+          { id: { $nin: newSpouseIds }, spouseId: memberId },
           { $unset: { spouseId: 1 } }
         );
-        // 2. Set spouseId on new spouse
-        if (data.spouseId) {
-          await FamilyMemberModel.updateOne(
-            { id: data.spouseId },
-            { $set: { spouseId: memberId } }
-          );
-        }
       }
 
       if (updated) {
@@ -403,14 +439,23 @@ export async function updateMember(
 
   fam.members[mIndex] = { ...fam.members[mIndex], ...data };
 
-  if ('spouseId' in data) {
+  if ('spouseIds' in data || 'spouseId' in data) {
+    const newSpouseIds = Array.isArray(data.spouseIds)
+      ? data.spouseIds
+      : data.spouseId ? [data.spouseId] : [];
+
     fallbackFamilies.forEach(f => {
       f.members.forEach(m => {
-        if (m.spouseId === memberId && m.id !== data.spouseId) {
-          m.spouseId = undefined;
-        }
-        if (data.spouseId && m.id === data.spouseId) {
-          m.spouseId = memberId;
+        if (!m.spouseIds) m.spouseIds = m.spouseId ? [m.spouseId] : [];
+
+        if (newSpouseIds.includes(m.id)) {
+          if (!m.spouseIds.includes(memberId)) m.spouseIds.push(memberId);
+          if (!m.spouseId) m.spouseId = memberId;
+        } else {
+          m.spouseIds = m.spouseIds.filter(id => id !== memberId);
+          if (m.spouseId === memberId) {
+            m.spouseId = m.spouseIds[0] || undefined;
+          }
         }
       });
     });

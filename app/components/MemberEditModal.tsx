@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { FamilyMember, Family, Gender } from '@/lib/types';
+import { FamilyMember, Family, Gender, getSpouseIds } from '@/lib/types';
 import { FiX, FiSave, FiTrash2, FiUser, FiHeart, FiCalendar, FiLink, FiHome } from 'react-icons/fi';
 
 interface MemberEditModalProps {
@@ -38,6 +38,8 @@ export default function MemberEditModal({
   const [marriagePlace, setMarriagePlace] = useState('');
   const [deathPlace, setDeathPlace] = useState('');
   const [spouseId, setSpouseId] = useState('');
+  const [spouseIds, setSpouseIds] = useState<string[]>([]);
+  const [newSpouseToAdd, setNewSpouseToAdd] = useState('');
   const [fatherId, setFatherId] = useState('');
   const [motherId, setMotherId] = useState('');
   const [occupation, setOccupation] = useState('');
@@ -66,7 +68,10 @@ export default function MemberEditModal({
       setMarriageDate(member.marriageDate || '');
       setMarriagePlace(member.marriagePlace || '');
       setDeathPlace(member.deathPlace || '');
-      setSpouseId(member.spouseId || '');
+      const sids = getSpouseIds(member);
+      setSpouseIds(sids);
+      setSpouseId(sids[0] || '');
+      setNewSpouseToAdd('');
       setFatherId(member.fatherId || '');
       setMotherId(member.motherId || '');
       setOccupation(member.occupation || '');
@@ -90,6 +95,8 @@ export default function MemberEditModal({
       setMarriagePlace('');
       setDeathPlace('');
       setSpouseId('');
+      setSpouseIds([]);
+      setNewSpouseToAdd('');
       setFatherId('');
       setMotherId('');
       setOccupation('');
@@ -124,7 +131,7 @@ export default function MemberEditModal({
       // Validation for female members:
       // If female, and has marriage info/spouse, but spouse is NOT linked from another family:
       // Surname before marriage (maidenSurname) is required!
-      const isMarried = Boolean(marriageDate || marriagePlace || spouseId);
+      const isMarried = Boolean(marriageDate || marriagePlace || spouseIds.length > 0);
       if (gender === 'female' && isMarried && !isSpouseFromAnotherFamily) {
         if (!maidenSurname.trim() && !maidenName.trim()) {
           throw new Error('Surname Before Marriage (माहेरचे आडनाव) is required for female members when not linked to another family.');
@@ -132,6 +139,7 @@ export default function MemberEditModal({
       }
 
       const effectiveMaiden = maidenSurname.trim() || maidenName.trim() || undefined;
+      const primarySpouse = spouseIds[0] || undefined;
 
       await onSave({
         firstName: firstName.trim(),
@@ -150,7 +158,8 @@ export default function MemberEditModal({
         birthPlace: birthPlace.trim() || undefined,
         marriageDate: marriageDate || undefined,
         marriagePlace: marriagePlace.trim() || undefined,
-        spouseId: spouseId || undefined,
+        spouseId: primarySpouse,
+        spouseIds: spouseIds,
         fatherId: fatherId || undefined,
         motherId: motherId || undefined,
         occupation: occupation.trim() || undefined,
@@ -325,18 +334,94 @@ export default function MemberEditModal({
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
-                Kinship Entry Type
+                Kinship / Lineage Type
               </label>
-              <select
-                className="form-input"
-                value={isAdopted ? 'adopted' : 'biological'}
-                onChange={e => setIsAdopted(e.target.value === 'adopted')}
-              >
-                <option value="biological">Biological Child</option>
-                <option value="adopted">🌿 Adopted Child</option>
-              </select>
+              {fatherId || motherId ? (
+                <select
+                  className="form-input"
+                  value={isAdopted ? 'adopted' : 'biological'}
+                  onChange={e => setIsAdopted(e.target.value === 'adopted')}
+                >
+                  <option value="biological">🧬 Family Member by Blood</option>
+                  <option value="adopted">🌿 Adopted Child</option>
+                </select>
+              ) : spouseIds.length > 0 ? (
+                <div
+                  className="form-input"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    background: 'rgba(244, 63, 94, 0.1)',
+                    borderColor: 'rgba(244, 63, 94, 0.35)',
+                    color: '#fb7185',
+                    fontSize: '0.82rem',
+                    cursor: 'default',
+                  }}
+                  title="Joined through marriage as a spouse/partner, not by blood"
+                >
+                  💍 In-Law / Partner (By Marriage)
+                </div>
+              ) : Number(generation) === 1 ? (
+                <div
+                  className="form-input"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    background: 'rgba(245, 158, 11, 0.1)',
+                    borderColor: 'rgba(245, 158, 11, 0.35)',
+                    color: '#fef08a',
+                    fontSize: '0.82rem',
+                    cursor: 'default',
+                  }}
+                  title="Founding elder / patriarch / matriarch"
+                >
+                  👑 Founding Elder (Gen 1)
+                </div>
+              ) : (
+                <div
+                  className="form-input"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    background: 'rgba(239, 68, 68, 0.1)',
+                    borderColor: 'rgba(239, 68, 68, 0.35)',
+                    color: '#fca5a5',
+                    fontSize: '0.8rem',
+                    cursor: 'default',
+                  }}
+                  title="Will be saved to database as an unlinked member. Not linked to family tree by blood until Father, Mother, or Spouse is updated."
+                >
+                  📋 Unlinked (Not linked by blood)
+                </div>
+              )}
             </div>
           </div>
+
+          {/* Lineage Link Notice for Generation > 1 */}
+          {Number(generation) > 1 && !fatherId && !motherId && spouseIds.length === 0 && (
+            <div
+              style={{
+                padding: '0.75rem 1rem',
+                borderRadius: '12px',
+                background: 'rgba(56, 189, 248, 0.08)',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+                color: '#7dd3fc',
+                fontSize: '0.82rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.6rem',
+                lineHeight: 1.4,
+              }}
+            >
+              <span style={{ fontSize: '1.1rem' }}>ℹ️</span>
+              <span>
+                <strong>Unlinked Member:</strong> This member can be saved to the database. They will <strong>not be considered a family member by blood</strong> in the tree until you update their <strong>Father</strong> or <strong>Mother</strong> (linked by parentage) or <strong>Spouse</strong> (linked by marriage/partner).
+              </span>
+            </div>
+          )}
 
           {/* Maiden / Natal Family Background (Especially for Girls / Women) */}
           <div
@@ -449,76 +534,153 @@ export default function MemberEditModal({
             </div>
           </div>
 
-          {/* Spouse / Partner Selector (Supports Cross-Family Linking) */}
+          {/* Spouse / Partner Selector (Supports Multiple Spouses & Cross-Family Linking) */}
           <div
             style={{
-              padding: '0.9rem',
+              padding: '1rem',
               borderRadius: 'var(--radius-md)',
               background: 'rgba(244, 63, 94, 0.05)',
               border: '1px solid rgba(244, 63, 94, 0.25)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.85rem',
             }}
           >
-            <label style={{ display: 'block', fontSize: '0.85rem', color: '#fb7185', fontWeight: 600, marginBottom: '0.4rem' }}>
-              Spouse / Partner (Can link across different families)
-            </label>
-            <select
-              className="form-input"
-              value={spouseId}
-              onChange={e => setSpouseId(e.target.value)}
-            >
-              <option value="">None / Not in tree</option>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <label style={{ fontSize: '0.88rem', color: '#fb7185', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <FiHeart /> Spouses / Partners ({spouseIds.length})
+              </label>
+              <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                Supports multiple spouses & children per union
+              </span>
+            </div>
 
-              {/* Current Family */}
-              <optgroup label={`Current Family (${family.name})`}>
-                {currentFamilyOtherMembers.map(m => (
-                  <option key={m.id} value={m.id}>
-                    {m.firstName} {m.lastName} {m.marathiName ? `(${m.marathiName})` : ''} - Gen {m.generation}
-                  </option>
-                ))}
-              </optgroup>
+            {/* List of currently linked spouses */}
+            {spouseIds.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                {spouseIds.map((sid, idx) => {
+                  const spMember = allMembers.find(m => m.id === sid);
+                  const spFam = effectiveFamilies.find(f => f.members.some(m => m.id === sid));
+                  const isCross = Boolean(spFam && spFam.id !== family.id);
 
-              {/* Other Families */}
-              {otherFamilies.map(f => (
-                <optgroup key={f.id} label={`Family: ${f.name}`}>
-                  {f.members.map(m => (
-                    <option key={m.id} value={m.id}>
-                      {m.firstName} {m.lastName} {m.marathiName ? `(${m.marathiName})` : ''} [Gen {m.generation}]
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+                  if (!spMember) return null;
 
-            {/* Cross-Family Spouse Indicator Banner */}
-            {selectedSpouse && (
-              <div
-                style={{
-                  marginTop: '0.65rem',
-                  padding: '0.55rem 0.85rem',
-                  borderRadius: 'var(--radius-sm)',
-                  background: isSpouseFromAnotherFamily ? 'rgba(56, 189, 248, 0.12)' : 'rgba(244, 63, 94, 0.1)',
-                  border: isSpouseFromAnotherFamily ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid rgba(244, 63, 94, 0.2)',
-                  fontSize: '0.82rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  color: isSpouseFromAnotherFamily ? '#7dd3fc' : '#fb7185',
-                }}
-              >
-                <FiLink />
-                <span>
-                  {isSpouseFromAnotherFamily ? (
-                    <>
-                      <strong>Cross-Family Link:</strong> Partnered with <strong>{selectedSpouse.firstName} {selectedSpouse.lastName}</strong> from <em>{selectedSpouseFamily?.name}</em>.
-                    </>
-                  ) : (
-                    <>
-                      Linked with <strong>{selectedSpouse.firstName} {selectedSpouse.lastName}</strong> from this family.
-                    </>
-                  )}
-                </span>
+                  return (
+                    <div
+                      key={sid}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '0.6rem 0.85rem',
+                        borderRadius: '10px',
+                        background: 'rgba(0, 0, 0, 0.35)',
+                        border: '1px solid rgba(244, 63, 94, 0.3)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                        <span
+                          style={{
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            padding: '0.15rem 0.45rem',
+                            borderRadius: '6px',
+                            background: 'rgba(244, 63, 94, 0.25)',
+                            color: '#fb7185',
+                          }}
+                        >
+                          Partner {idx + 1}
+                        </span>
+                        <div>
+                          <div style={{ fontSize: '0.88rem', fontWeight: 600, color: '#fef08a' }}>
+                            {spMember.firstName} {spMember.lastName} {spMember.marathiName ? `(${spMember.marathiName})` : ''}
+                          </div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                            Gen {spMember.generation} • {isCross ? `Tree: ${spFam?.name}` : 'Current Family'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = spouseIds.filter(id => id !== sid);
+                          setSpouseIds(updated);
+                          setSpouseId(updated[0] || '');
+                        }}
+                        className="btn btn-secondary"
+                        style={{
+                          padding: '0.25rem 0.55rem',
+                          fontSize: '0.75rem',
+                          color: '#fb7185',
+                          borderColor: 'rgba(244, 63, 94, 0.4)',
+                        }}
+                        title="Unlink this spouse"
+                      >
+                        <FiX /> Remove
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontStyle: 'italic', padding: '0.3rem 0' }}>
+                No spouses currently linked. Select below to add a partner.
               </div>
             )}
+
+            {/* Add another spouse picker */}
+            <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', marginTop: '0.25rem' }}>
+              <select
+                className="form-input"
+                style={{ flex: 1 }}
+                value={newSpouseToAdd}
+                onChange={e => setNewSpouseToAdd(e.target.value)}
+              >
+                <option value="">+ Select a member to add as spouse...</option>
+
+                {/* Current Family members not already in spouseIds */}
+                <optgroup label={`Current Family (${family.name})`}>
+                  {currentFamilyOtherMembers
+                    .filter(m => !spouseIds.includes(m.id))
+                    .map(m => (
+                      <option key={m.id} value={m.id}>
+                        {m.firstName} {m.lastName} {m.marathiName ? `(${m.marathiName})` : ''} - Gen {m.generation}
+                      </option>
+                    ))}
+                </optgroup>
+
+                {/* Other Families */}
+                {otherFamilies.map(f => (
+                  <optgroup key={f.id} label={`Family: ${f.name}`}>
+                    {f.members
+                      .filter(m => !spouseIds.includes(m.id))
+                      .map(m => (
+                        <option key={m.id} value={m.id}>
+                          {m.firstName} {m.lastName} {m.marathiName ? `(${m.marathiName})` : ''} [Gen {m.generation}]
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                disabled={!newSpouseToAdd}
+                onClick={() => {
+                  if (newSpouseToAdd && !spouseIds.includes(newSpouseToAdd)) {
+                    const updated = [...spouseIds, newSpouseToAdd];
+                    setSpouseIds(updated);
+                    setSpouseId(updated[0] || '');
+                    setNewSpouseToAdd('');
+                  }
+                }}
+                className="btn btn-rose"
+                style={{ whiteSpace: 'nowrap', padding: '0.55rem 0.95rem', fontSize: '0.82rem' }}
+              >
+                + Add Partner
+              </button>
+            </div>
           </div>
 
           {/* Living Status, Death Date & Death Place */}
@@ -563,7 +725,7 @@ export default function MemberEditModal({
             </div>
           </div>
 
-          {/* Parents (Father & Mother) */}
+          {/* Parents (Father & Mother) with Partner Guidance */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
@@ -577,11 +739,14 @@ export default function MemberEditModal({
                 <option value="">None / Unknown</option>
                 {currentFamilyOtherMembers
                   .filter(m => m.gender === 'male' || !m.gender)
-                  .map(m => (
-                    <option key={m.id} value={m.id}>
-                      {m.firstName} {m.lastName} (Gen {m.generation})
-                    </option>
-                  ))}
+                  .map(m => {
+                    const isSpouseOfMother = motherId && getSpouseIds(allMembers.find(mm => mm.id === motherId)).includes(m.id);
+                    return (
+                      <option key={m.id} value={m.id}>
+                        {isSpouseOfMother ? '💖 [Spouse of Mother] ' : ''}{m.firstName} {m.lastName} (Gen {m.generation})
+                      </option>
+                    );
+                  })}
               </select>
             </div>
             <div>
@@ -596,11 +761,14 @@ export default function MemberEditModal({
                 <option value="">None / Unknown</option>
                 {currentFamilyOtherMembers
                   .filter(m => m.gender === 'female' || !m.gender)
-                  .map(m => (
-                    <option key={m.id} value={m.id}>
-                      {m.firstName} {m.lastName} (Gen {m.generation})
-                    </option>
-                  ))}
+                  .map(m => {
+                    const isSpouseOfFather = fatherId && getSpouseIds(allMembers.find(mm => mm.id === fatherId)).includes(m.id);
+                    return (
+                      <option key={m.id} value={m.id}>
+                        {isSpouseOfFather ? '💖 [Spouse of Father] ' : ''}{m.firstName} {m.lastName} (Gen {m.generation})
+                      </option>
+                    );
+                  })}
               </select>
             </div>
           </div>

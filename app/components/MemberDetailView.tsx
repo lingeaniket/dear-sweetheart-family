@@ -1,5 +1,5 @@
 'use client';
-import { FamilyMember, Family, AuthUser } from '@/lib/types';
+import { FamilyMember, Family, AuthUser, getSpouseIds } from '@/lib/types';
 import {
   FiX,
   FiUser,
@@ -41,20 +41,34 @@ export default function MemberDetailView({
 }: MemberDetailViewProps) {
   if (!member) return null;
 
-  // Resolve spouse: first in current family, then across all families
-  let spouse = family.members.find(m => m.id === member.spouseId);
-  let spouseFamily: Family = family;
-  if (!spouse && allFamilies.length > 0 && member.spouseId) {
-    for (const f of allFamilies) {
-      const found = f.members.find(m => m.id === member.spouseId);
-      if (found) {
-        spouse = found;
-        spouseFamily = f;
-        break;
+  // Resolve all spouses: first in current family, then across all families
+  const spouseIds = getSpouseIds(member);
+  const resolvedSpouses: { spouse: FamilyMember; spouseFamily: Family; isCrossFamily: boolean }[] = [];
+  spouseIds.forEach(sId => {
+    let sp = family.members.find(m => m.id === sId);
+    let spFam = family;
+    if (!sp && allFamilies.length > 0) {
+      for (const f of allFamilies) {
+        const found = f.members.find(m => m.id === sId);
+        if (found) {
+          sp = found;
+          spFam = f;
+          break;
+        }
       }
     }
-  }
-  const isCrossFamilySpouse = Boolean(spouse && spouseFamily.id !== family.id);
+    if (sp) {
+      resolvedSpouses.push({
+        spouse: sp,
+        spouseFamily: spFam,
+        isCrossFamily: spFam.id !== family.id,
+      });
+    }
+  });
+
+  const spouse = resolvedSpouses[0]?.spouse;
+  const spouseFamily = resolvedSpouses[0]?.spouseFamily || family;
+  const isCrossFamilySpouse = Boolean(resolvedSpouses[0]?.isCrossFamily);
   const father = family.members.find(m => m.id === member.fatherId);
   const mother = family.members.find(m => m.id === member.motherId);
   const children = family.members.filter(m => m.fatherId === member.id || m.motherId === member.id);
@@ -99,9 +113,65 @@ export default function MemberDetailView({
           >
             Gen {member.generation}
           </span>
-          {member.isAdopted && (
+          {member.generation === 1 ? (
+            <span
+              style={{
+                padding: '0.25rem 0.65rem',
+                borderRadius: '12px',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                background: 'rgba(245, 158, 11, 0.15)',
+                color: '#fef08a',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+              }}
+            >
+              👑 Founding Patriarch / Matriarch
+            </span>
+          ) : member.isAdopted ? (
             <span className="adopted-badge" style={{ padding: '0.25rem 0.6rem' }}>
               🌿 Adopted Member
+            </span>
+          ) : (member.fatherId || member.motherId) ? (
+            <span
+              style={{
+                padding: '0.25rem 0.65rem',
+                borderRadius: '12px',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                background: 'rgba(56, 189, 248, 0.15)',
+                color: '#7dd3fc',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+              }}
+            >
+              🧬 Family Member by Blood
+            </span>
+          ) : spouseIds.length > 0 ? (
+            <span
+              style={{
+                padding: '0.25rem 0.65rem',
+                borderRadius: '12px',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                background: 'rgba(244, 63, 94, 0.15)',
+                color: '#fbcfe8',
+                border: '1px solid rgba(244, 63, 94, 0.35)',
+              }}
+            >
+              💍 {spouseIds.length > 1 ? `In-Law / Partner (${spouseIds.length} Spouses)` : 'In-Law / Partner (By Marriage)'}
+            </span>
+          ) : (
+            <span
+              style={{
+                padding: '0.25rem 0.65rem',
+                borderRadius: '12px',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                background: 'rgba(239, 68, 68, 0.15)',
+                color: '#fca5a5',
+                border: '1px solid rgba(239, 68, 68, 0.35)',
+              }}
+            >
+              ⚠️ Unlinked (Not Blood Relative)
             </span>
           )}
         </div>
@@ -613,57 +683,62 @@ export default function MemberDetailView({
           <FiCompass /> Immediate Kinship
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-          {/* Spouse */}
-          {spouse ? (
-            <div
-              onClick={() => {
-                if (isCrossFamilySpouse && onSwitchFamily) {
-                  onSwitchFamily(spouseFamily.id, spouse.id);
-                } else {
-                  onSelectMember(spouse.id);
-                }
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '0.65rem 0.85rem',
-                borderRadius: '8px',
-                background: isCrossFamilySpouse ? 'rgba(56, 189, 248, 0.08)' : 'rgba(244, 63, 94, 0.08)',
-                border: isCrossFamilySpouse ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid rgba(244, 63, 94, 0.25)',
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <FiHeart style={{ color: isCrossFamilySpouse ? '#38bdf8' : '#fb7185' }} />
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <span>Spouse / Partner</span>
-                    {isCrossFamilySpouse && (
-                      <span
-                        style={{
-                          fontSize: '0.68rem',
-                          padding: '0.1rem 0.45rem',
-                          borderRadius: '10px',
-                          background: 'rgba(56, 189, 248, 0.2)',
-                          color: '#7dd3fc',
-                          fontWeight: 700,
-                        }}
-                      >
-                        From {spouseFamily.name}
-                      </span>
-                    )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+          {/* Spouses / Partners */}
+          {resolvedSpouses.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              {resolvedSpouses.map(({ spouse: sp, spouseFamily: spFam, isCrossFamily }) => (
+                <div
+                  key={sp.id}
+                  onClick={() => {
+                    if (isCrossFamily && onSwitchFamily) {
+                      onSwitchFamily(spFam.id, sp.id);
+                    } else {
+                      onSelectMember(sp.id);
+                    }
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0.65rem 0.85rem',
+                    borderRadius: '8px',
+                    background: isCrossFamily ? 'rgba(56, 189, 248, 0.08)' : 'rgba(244, 63, 94, 0.08)',
+                    border: isCrossFamily ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid rgba(244, 63, 94, 0.25)',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                    <FiHeart style={{ color: isCrossFamily ? '#38bdf8' : '#fb7185' }} />
+                    <div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <span>Spouse / Partner</span>
+                        {isCrossFamily && (
+                          <span
+                            style={{
+                              fontSize: '0.68rem',
+                              padding: '0.1rem 0.45rem',
+                              borderRadius: '10px',
+                              background: 'rgba(56, 189, 248, 0.2)',
+                              color: '#7dd3fc',
+                              fontWeight: 700,
+                            }}
+                          >
+                            From {spFam.name}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>
+                        {sp.firstName} {sp.lastName} {sp.marathiName ? `(${sp.marathiName})` : ''}
+                      </div>
+                    </div>
                   </div>
-                  <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>
-                    {spouse.firstName} {spouse.lastName} {spouse.marathiName ? `(${spouse.marathiName})` : ''}
-                  </div>
+                  <span style={{ fontSize: '0.75rem', color: isCrossFamily ? '#38bdf8' : '#fb7185' }}>
+                    {isCrossFamily ? 'View Family Tree →' : 'View →'}
+                  </span>
                 </div>
-              </div>
-              <span style={{ fontSize: '0.75rem', color: isCrossFamilySpouse ? '#38bdf8' : '#fb7185' }}>
-                {isCrossFamilySpouse ? 'View Family Tree →' : 'View →'}
-              </span>
+              ))}
             </div>
           ) : (
             <div
@@ -724,37 +799,143 @@ export default function MemberDetailView({
             </div>
           )}
 
-          {/* Children */}
+          {/* Children (Partitioned by spouse if multiple spouses) */}
           {children.length > 0 && (
-            <div style={{ marginTop: '0.3rem' }}>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                Children ({children.length})
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                {children.map(child => (
-                  <button
-                    key={child.id}
-                    onClick={() => onSelectMember(child.id)}
-                    className="btn btn-secondary"
-                    style={{
-                      padding: '0.35rem 0.7rem',
-                      fontSize: '0.8rem',
-                      borderRadius: '16px',
-                      color: child.gender === 'male' ? 'var(--male-primary)' : 'var(--female-primary)',
-                      borderColor:
-                        child.isAdopted
-                          ? '#34d399'
-                          : child.gender === 'male'
-                          ? 'rgba(56, 189, 248, 0.3)'
-                          : 'rgba(251, 113, 133, 0.3)',
-                    }}
-                  >
-                    {child.isAdopted ? '🌿 ' : ''}
-                    {child.firstName} {child.lastName}
-                    {child.isAdopted ? ' (Adopted)' : ''}
-                  </button>
-                ))}
-              </div>
+            <div style={{ marginTop: '0.3rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {resolvedSpouses.length > 1 ? (
+                <>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    Children ({children.length} total across {resolvedSpouses.length} spouses)
+                  </div>
+                  {resolvedSpouses.map(({ spouse: sp }) => {
+                    const spChildren = children.filter(
+                      c => c.fatherId === sp.id || c.motherId === sp.id
+                    );
+                    if (spChildren.length === 0) return null;
+                    return (
+                      <div
+                        key={sp.id}
+                        style={{
+                          background: 'rgba(244, 63, 94, 0.06)',
+                          padding: '0.55rem 0.75rem',
+                          borderRadius: '10px',
+                          border: '1px solid rgba(244, 63, 94, 0.2)',
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: '0.72rem',
+                            color: '#fbcfe8',
+                            fontWeight: 700,
+                            marginBottom: '0.35rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                          }}
+                        >
+                          <span>🌿</span> Children with {sp.firstName} ({spChildren.length})
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                          {spChildren.map(child => (
+                            <button
+                              key={child.id}
+                              onClick={() => onSelectMember(child.id)}
+                              className="btn btn-secondary"
+                              style={{
+                                padding: '0.35rem 0.7rem',
+                                fontSize: '0.8rem',
+                                borderRadius: '16px',
+                                color: child.gender === 'male' ? 'var(--male-primary)' : 'var(--female-primary)',
+                                borderColor:
+                                  child.isAdopted
+                                    ? '#34d399'
+                                    : child.gender === 'male'
+                                    ? 'rgba(56, 189, 248, 0.3)'
+                                    : 'rgba(251, 113, 133, 0.3)',
+                              }}
+                            >
+                              {child.isAdopted ? '🌿 ' : ''}
+                              {child.firstName} {child.lastName}
+                              {child.isAdopted ? ' (Adopted)' : ''}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {/* Children without either of the known spouses as the other parent */}
+                  {(() => {
+                    const knownSpouseIds = new Set(resolvedSpouses.map(s => s.spouse.id));
+                    const otherChildren = children.filter(
+                      c => !knownSpouseIds.has(c.fatherId || '') && !knownSpouseIds.has(c.motherId || '')
+                    );
+                    if (otherChildren.length === 0) return null;
+                    return (
+                      <div
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.03)',
+                          padding: '0.55rem 0.75rem',
+                          borderRadius: '10px',
+                          border: '1px solid var(--border-color)',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 700, marginBottom: '0.35rem' }}>
+                          Other Children of {member.firstName} ({otherChildren.length})
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                          {otherChildren.map(child => (
+                            <button
+                              key={child.id}
+                              onClick={() => onSelectMember(child.id)}
+                              className="btn btn-secondary"
+                              style={{
+                                padding: '0.35rem 0.7rem',
+                                fontSize: '0.8rem',
+                                borderRadius: '16px',
+                                color: child.gender === 'male' ? 'var(--male-primary)' : 'var(--female-primary)',
+                              }}
+                            >
+                              {child.isAdopted ? '🌿 ' : ''}
+                              {child.firstName} {child.lastName}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </>
+              ) : (
+                <div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                    Children ({children.length})
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                    {children.map(child => (
+                      <button
+                        key={child.id}
+                        onClick={() => onSelectMember(child.id)}
+                        className="btn btn-secondary"
+                        style={{
+                          padding: '0.35rem 0.7rem',
+                          fontSize: '0.8rem',
+                          borderRadius: '16px',
+                          color: child.gender === 'male' ? 'var(--male-primary)' : 'var(--female-primary)',
+                          borderColor:
+                            child.isAdopted
+                              ? '#34d399'
+                              : child.gender === 'male'
+                              ? 'rgba(56, 189, 248, 0.3)'
+                              : 'rgba(251, 113, 133, 0.3)',
+                        }}
+                      >
+                        {child.isAdopted ? '🌿 ' : ''}
+                        {child.firstName} {child.lastName}
+                        {child.isAdopted ? ' (Adopted)' : ''}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

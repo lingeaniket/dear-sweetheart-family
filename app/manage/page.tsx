@@ -470,9 +470,26 @@ export default function ManagePage() {
                         >
                           {isMale ? '♂ Male' : isFemale ? '♀ Female' : 'Other'}
                         </span>
-                        {m.isAdopted && (
+                        {/* Kinship / Lineage badge */}
+                        {m.generation === 1 ? (
+                          <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(245, 158, 11, 0.2)', color: '#fef08a' }}>
+                            👑 Gen 1 Elder
+                          </span>
+                        ) : m.isAdopted ? (
                           <span className="adopted-badge" style={{ padding: '0.15rem 0.45rem', fontSize: '0.68rem' }}>
                             🌿 Adopted
+                          </span>
+                        ) : (m.fatherId || m.motherId) ? (
+                          <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(56, 189, 248, 0.15)', color: '#7dd3fc' }}>
+                            🧬 Blood
+                          </span>
+                        ) : m.spouseId ? (
+                          <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(244, 63, 94, 0.15)', color: '#fbcfe8' }}>
+                            💍 Spouse
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.2)', color: '#fca5a5' }}>
+                            ⚠️ Unlinked
                           </span>
                         )}
                       </div>

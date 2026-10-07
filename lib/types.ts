@@ -19,7 +19,8 @@ export interface FamilyMember {
   deathDate?: string; // empty if alive
   deathPlace?: string; // निधन स्थळ (e.g. मुंबई)
   isLiving: boolean;
-  spouseId?: string; // ID of spouse
+  spouseId?: string; // Legacy ID of primary spouse
+  spouseIds?: string[]; // IDs of multiple spouses / partners
   fatherId?: string; // ID of father
   motherId?: string; // ID of mother
   occupation?: string;
@@ -50,4 +51,36 @@ export interface AuthUser {
   username: string;
   name: string;
   role: 'admin' | 'viewer';
+}
+
+export type KinshipType = 'founder' | 'blood' | 'spouse' | 'adopted' | 'unlinked';
+
+export function getSpouseIds(member?: FamilyMember | null): string[] {
+  if (!member) return [];
+  const list: string[] = [];
+  if (Array.isArray(member.spouseIds)) {
+    for (const sid of member.spouseIds) {
+      if (sid && !list.includes(sid)) list.push(sid);
+    }
+  }
+  if (member.spouseId && !list.includes(member.spouseId)) {
+    list.unshift(member.spouseId);
+  }
+  return list;
+}
+
+export function getKinshipType(member: FamilyMember): KinshipType {
+  if (member.generation === 1) {
+    return 'founder';
+  }
+  if (member.isAdopted) {
+    return 'adopted';
+  }
+  if (member.fatherId || member.motherId) {
+    return 'blood';
+  }
+  if (getSpouseIds(member).length > 0) {
+    return 'spouse';
+  }
+  return 'unlinked';
 }
