@@ -30,6 +30,12 @@ export interface FamilyMember {
   address?: string;
   bio?: string;
   isAdopted?: boolean;
+  originalFatherId?: string; // ID of biological/original father (from tree members)
+  originalMotherId?: string; // ID of biological/original mother (from tree members)
+  originalFatherName?: string; // Name of biological/original father (custom text)
+  originalMotherName?: string; // Name of biological/original mother (custom text)
+  adoptionDate?: string; // Date of adoption
+  adoptionPlace?: string; // Place of adoption
   avatarUrl?: string;
   photoUrl?: string;
   tags?: string[];

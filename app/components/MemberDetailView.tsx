@@ -79,6 +79,41 @@ export default function MemberDetailView({
         (member.motherId && m.motherId === member.motherId))
   );
 
+  // Resolve biological/original parents if adopted
+  let originalFather: FamilyMember | undefined;
+  let originalFatherFamily: Family = family;
+  if (member.originalFatherId) {
+    originalFather = family.members.find(m => m.id === member.originalFatherId);
+    if (!originalFather && allFamilies.length > 0) {
+      for (const f of allFamilies) {
+        const found = f.members.find(m => m.id === member.originalFatherId);
+        if (found) {
+          originalFather = found;
+          originalFatherFamily = f;
+          break;
+        }
+      }
+    }
+  }
+  const isCrossFamilyOriginalFather = Boolean(originalFather && originalFatherFamily.id !== family.id);
+
+  let originalMother: FamilyMember | undefined;
+  let originalMotherFamily: Family = family;
+  if (member.originalMotherId) {
+    originalMother = family.members.find(m => m.id === member.originalMotherId);
+    if (!originalMother && allFamilies.length > 0) {
+      for (const f of allFamilies) {
+        const found = f.members.find(m => m.id === member.originalMotherId);
+        if (found) {
+          originalMother = found;
+          originalMotherFamily = f;
+          break;
+        }
+      }
+    }
+  }
+  const isCrossFamilyOriginalMother = Boolean(originalMother && originalMotherFamily.id !== family.id);
+
   const isMale = member.gender === 'male';
   const isFemale = member.gender === 'female';
 
@@ -770,7 +805,7 @@ export default function MemberDetailView({
                   }}
                 >
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                    {member.isAdopted ? 'Adoptive Father' : 'Father'}
+                    {member.isAdopted ? '🌿 Adoptive Father (दत्तक वडील)' : 'Father'}
                   </div>
                   <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--male-primary)' }}>
                     {father.firstName} {father.lastName}
@@ -789,11 +824,197 @@ export default function MemberDetailView({
                   }}
                 >
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                    {member.isAdopted ? 'Adoptive Mother' : 'Mother'}
+                    {member.isAdopted ? '🌿 Adoptive Mother (दत्तक आई)' : 'Mother'}
                   </div>
                   <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--female-primary)' }}>
                     {mother.firstName} {mother.lastName}
                   </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Adoption & Biological Lineage Card (दत्तक विधान व मूळ आई-वडील) */}
+          {member.isAdopted && (
+            <div
+              style={{
+                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.06) 100%)',
+                border: '1px solid rgba(16, 185, 129, 0.35)',
+                borderRadius: 'var(--radius-md)',
+                padding: '0.95rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.75rem',
+                boxShadow: '0 4px 20px rgba(16, 185, 129, 0.12)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span
+                  style={{
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    color: '#34d399',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                  }}
+                >
+                  <span>🌿</span> Biological Lineage (मूळ जन्मदाते व दत्तक विधान)
+                </span>
+                <span
+                  style={{
+                    fontSize: '0.7rem',
+                    padding: '0.15rem 0.5rem',
+                    borderRadius: '10px',
+                    background: 'rgba(16, 185, 129, 0.25)',
+                    color: '#a7f3d0',
+                    fontWeight: 600,
+                  }}
+                >
+                  दत्तक पुत्र / कन्या
+                </span>
+              </div>
+
+              {/* Biological Parents Grid */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.65rem' }}>
+                {/* Biological Father */}
+                <div
+                  style={{
+                    background: 'rgba(0, 0, 0, 0.25)',
+                    padding: '0.7rem',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(16, 185, 129, 0.2)',
+                  }}
+                >
+                  <div style={{ fontSize: '0.7rem', color: '#6ee7b7', marginBottom: '0.2rem', fontWeight: 600 }}>
+                    Biological Father (मूळ वडील)
+                  </div>
+                  {originalFather ? (
+                    <div
+                      onClick={() => {
+                        if (isCrossFamilyOriginalFather && onSwitchFamily) {
+                          onSwitchFamily(originalFatherFamily.id, originalFather.id);
+                        } else {
+                          onSelectMember(originalFather.id);
+                        }
+                      }}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--male-primary)' }}>
+                        {originalFather.firstName} {originalFather.lastName} {originalFather.marathiName ? `(${originalFather.marathiName})` : ''}
+                      </div>
+                      {isCrossFamilyOriginalFather && (
+                        <div style={{ fontSize: '0.7rem', color: '#38bdf8', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                          <FiExternalLink /> From {originalFatherFamily.name}
+                        </div>
+                      )}
+                    </div>
+                  ) : member.originalFatherName ? (
+                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#f1f5f9' }}>
+                      {member.originalFatherName}
+                    </div>
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem', fontStyle: 'italic' }}>
+                      Not recorded
+                    </span>
+                  )}
+                </div>
+
+                {/* Biological Mother */}
+                <div
+                  style={{
+                    background: 'rgba(0, 0, 0, 0.25)',
+                    padding: '0.7rem',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(16, 185, 129, 0.2)',
+                  }}
+                >
+                  <div style={{ fontSize: '0.7rem', color: '#6ee7b7', marginBottom: '0.2rem', fontWeight: 600 }}>
+                    Biological Mother (मूळ आई)
+                  </div>
+                  {originalMother ? (
+                    <div
+                      onClick={() => {
+                        if (isCrossFamilyOriginalMother && onSwitchFamily) {
+                          onSwitchFamily(originalMotherFamily.id, originalMother.id);
+                        } else {
+                          onSelectMember(originalMother.id);
+                        }
+                      }}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--female-primary)' }}>
+                        {originalMother.firstName} {originalMother.lastName} {originalMother.marathiName ? `(${originalMother.marathiName})` : ''}
+                      </div>
+                      {isCrossFamilyOriginalMother && (
+                        <div style={{ fontSize: '0.7rem', color: '#38bdf8', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                          <FiExternalLink /> From {originalMotherFamily.name}
+                        </div>
+                      )}
+                    </div>
+                  ) : member.originalMotherName ? (
+                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#f1f5f9' }}>
+                      {member.originalMotherName}
+                    </div>
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem', fontStyle: 'italic' }}>
+                      Not recorded
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Adoption Date & Place */}
+              {(member.adoptionDate || member.adoptionPlace) && (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, 1fr)',
+                    gap: '0.65rem',
+                    paddingTop: '0.45rem',
+                    borderTop: '1px dashed rgba(16, 185, 129, 0.25)',
+                  }}
+                >
+                  {member.adoptionDate && (
+                    <div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginBottom: '0.15rem' }}>
+                        Adoption Date (दत्तक तारीख)
+                      </div>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <FiCalendar style={{ color: '#34d399' }} />
+                        {member.adoptionDate}
+                      </div>
+                    </div>
+                  )}
+                  {member.adoptionPlace && (
+                    <div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginBottom: '0.15rem' }}>
+                        Adoption Place (दत्तक ठिकाण)
+                      </div>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 600 }}>
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(member.adoptionPlace)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            color: '#6ee7b7',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                            textDecoration: 'underline',
+                            textUnderlineOffset: '3px',
+                          }}
+                          title="View Adoption Place on Google Maps"
+                        >
+                          <FiMapPin style={{ flexShrink: 0 }} />
+                          <span>{member.adoptionPlace}</span>
+                          <FiExternalLink style={{ fontSize: '0.7rem', opacity: 0.75 }} />
+                        </a>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

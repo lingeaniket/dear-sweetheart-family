@@ -14,6 +14,12 @@ export interface IFamilyMemberDoc extends Document {
   gender: Gender;
   generation: number;
   isAdopted?: boolean;
+  originalFatherId?: string;
+  originalMotherId?: string;
+  originalFatherName?: string;
+  originalMotherName?: string;
+  adoptionDate?: string;
+  adoptionPlace?: string;
   birthDate?: string;
   birthPlace?: string;
   marriageDate?: string;
@@ -52,6 +58,12 @@ const FamilyMemberSchema = new Schema<IFamilyMemberDoc>(
     gender: { type: String, enum: ['male', 'female', 'other'], required: true },
     generation: { type: Number, required: true, default: 1 },
     isAdopted: { type: Boolean, default: false },
+    originalFatherId: { type: String },
+    originalMotherId: { type: String },
+    originalFatherName: { type: String },
+    originalMotherName: { type: String },
+    adoptionDate: { type: String },
+    adoptionPlace: { type: String },
     birthDate: { type: String },
     birthPlace: { type: String },
     marriageDate: { type: String },

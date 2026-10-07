@@ -47,6 +47,14 @@ export default function MemberEditModal({
   const [email, setEmail] = useState('');
   const [bio, setBio] = useState('');
   const [isAdopted, setIsAdopted] = useState(false);
+  const [originalFatherId, setOriginalFatherId] = useState('');
+  const [originalMotherId, setOriginalMotherId] = useState('');
+  const [originalFatherName, setOriginalFatherName] = useState('');
+  const [originalMotherName, setOriginalMotherName] = useState('');
+  const [adoptionDate, setAdoptionDate] = useState('');
+  const [adoptionPlace, setAdoptionPlace] = useState('');
+  const [originalFatherMode, setOriginalFatherMode] = useState<'select' | 'custom'>('select');
+  const [originalMotherMode, setOriginalMotherMode] = useState<'select' | 'custom'>('select');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -61,6 +69,14 @@ export default function MemberEditModal({
       setGender(member.gender || 'male');
       setGeneration(member.generation || 1);
       setIsAdopted(Boolean(member.isAdopted));
+      setOriginalFatherId(member.originalFatherId || '');
+      setOriginalMotherId(member.originalMotherId || '');
+      setOriginalFatherName(member.originalFatherName || '');
+      setOriginalMotherName(member.originalMotherName || '');
+      setAdoptionDate(member.adoptionDate || '');
+      setAdoptionPlace(member.adoptionPlace || '');
+      setOriginalFatherMode(member.originalFatherName && !member.originalFatherId ? 'custom' : 'select');
+      setOriginalMotherMode(member.originalMotherName && !member.originalMotherId ? 'custom' : 'select');
       setBirthDate(member.birthDate || '');
       setDeathDate(member.deathDate || '');
       setIsLiving(member.isLiving ?? !member.deathDate);
@@ -87,6 +103,15 @@ export default function MemberEditModal({
       setMaidenFatherName('');
       setGender('male');
       setGeneration(1);
+      setIsAdopted(false);
+      setOriginalFatherId('');
+      setOriginalMotherId('');
+      setOriginalFatherName('');
+      setOriginalMotherName('');
+      setAdoptionDate('');
+      setAdoptionPlace('');
+      setOriginalFatherMode('select');
+      setOriginalMotherMode('select');
       setBirthDate('');
       setDeathDate('');
       setIsLiving(true);
@@ -155,6 +180,12 @@ export default function MemberEditModal({
         deathPlace: isLiving ? undefined : deathPlace || undefined,
         isLiving,
         isAdopted: Boolean(isAdopted),
+        originalFatherId: isAdopted ? (originalFatherMode === 'select' ? originalFatherId || undefined : undefined) : undefined,
+        originalMotherId: isAdopted ? (originalMotherMode === 'select' ? originalMotherId || undefined : undefined) : undefined,
+        originalFatherName: isAdopted ? (originalFatherMode === 'custom' ? originalFatherName.trim() || undefined : undefined) : undefined,
+        originalMotherName: isAdopted ? (originalMotherMode === 'custom' ? originalMotherName.trim() || undefined : undefined) : undefined,
+        adoptionDate: isAdopted ? adoptionDate || undefined : undefined,
+        adoptionPlace: isAdopted ? adoptionPlace.trim() || undefined : undefined,
         birthPlace: birthPlace.trim() || undefined,
         marriageDate: marriageDate || undefined,
         marriagePlace: marriagePlace.trim() || undefined,
@@ -333,75 +364,34 @@ export default function MemberEditModal({
               </select>
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: isAdopted ? '#34d399' : 'var(--text-secondary)', marginBottom: '0.4rem', fontWeight: isAdopted ? 600 : 400 }}>
                 Kinship / Lineage Type
               </label>
-              {fatherId || motherId ? (
-                <select
-                  className="form-input"
-                  value={isAdopted ? 'adopted' : 'biological'}
-                  onChange={e => setIsAdopted(e.target.value === 'adopted')}
-                >
-                  <option value="biological">🧬 Family Member by Blood</option>
-                  <option value="adopted">🌿 Adopted Child</option>
-                </select>
-              ) : spouseIds.length > 0 ? (
-                <div
-                  className="form-input"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                    background: 'rgba(244, 63, 94, 0.1)',
-                    borderColor: 'rgba(244, 63, 94, 0.35)',
-                    color: '#fb7185',
-                    fontSize: '0.82rem',
-                    cursor: 'default',
-                  }}
-                  title="Joined through marriage as a spouse/partner, not by blood"
-                >
-                  💍 In-Law / Partner (By Marriage)
-                </div>
-              ) : Number(generation) === 1 ? (
-                <div
-                  className="form-input"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                    background: 'rgba(245, 158, 11, 0.1)',
-                    borderColor: 'rgba(245, 158, 11, 0.35)',
-                    color: '#fef08a',
-                    fontSize: '0.82rem',
-                    cursor: 'default',
-                  }}
-                  title="Founding elder / patriarch / matriarch"
-                >
-                  👑 Founding Elder (Gen 1)
-                </div>
-              ) : (
-                <div
-                  className="form-input"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                    background: 'rgba(239, 68, 68, 0.1)',
-                    borderColor: 'rgba(239, 68, 68, 0.35)',
-                    color: '#fca5a5',
-                    fontSize: '0.8rem',
-                    cursor: 'default',
-                  }}
-                  title="Will be saved to database as an unlinked member. Not linked to family tree by blood until Father, Mother, or Spouse is updated."
-                >
-                  📋 Unlinked (Not linked by blood)
-                </div>
-              )}
+              <select
+                className="form-input"
+                value={isAdopted ? 'adopted' : 'blood'}
+                onChange={e => setIsAdopted(e.target.value === 'adopted')}
+                style={{
+                  borderColor: isAdopted ? '#10b981' : undefined,
+                  color: isAdopted ? '#6ee7b7' : undefined,
+                }}
+              >
+                <option value="blood">
+                  {spouseIds.length > 0 && !fatherId && !motherId
+                    ? '💍 In-Law / Partner (By Marriage)'
+                    : Number(generation) === 1
+                    ? '👑 Founding Elder (Gen 1)'
+                    : fatherId || motherId
+                    ? '🧬 Family Member by Blood'
+                    : '📋 Blood Lineage (Unlinked until parents/spouse set)'}
+                </option>
+                <option value="adopted">🌿 Adopted Member (दत्तक विधान)</option>
+              </select>
             </div>
           </div>
 
           {/* Lineage Link Notice for Generation > 1 */}
-          {Number(generation) > 1 && !fatherId && !motherId && spouseIds.length === 0 && (
+          {Number(generation) > 1 && !fatherId && !motherId && spouseIds.length === 0 && !isAdopted && (
             <div
               style={{
                 padding: '0.75rem 1rem',
@@ -728,8 +718,8 @@ export default function MemberEditModal({
           {/* Parents (Father & Mother) with Partner Guidance */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
-                Father
+              <label style={{ display: 'block', fontSize: '0.85rem', color: isAdopted ? '#34d399' : 'var(--text-secondary)', marginBottom: '0.4rem', fontWeight: isAdopted ? 600 : 400 }}>
+                {isAdopted ? '🌿 Adoptive Father (दत्तक वडील)' : 'Father'}
               </label>
               <select
                 className="form-input"
@@ -750,8 +740,8 @@ export default function MemberEditModal({
               </select>
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
-                Mother
+              <label style={{ display: 'block', fontSize: '0.85rem', color: isAdopted ? '#34d399' : 'var(--text-secondary)', marginBottom: '0.4rem', fontWeight: isAdopted ? 600 : 400 }}>
+                {isAdopted ? '🌿 Adoptive Mother (दत्तक आई)' : 'Mother'}
               </label>
               <select
                 className="form-input"
@@ -772,6 +762,248 @@ export default function MemberEditModal({
               </select>
             </div>
           </div>
+
+          {/* Adoption Details & Biological Lineage (दत्तक विधान व मूळ आई-वडील) */}
+          {isAdopted && (
+            <div
+              style={{
+                padding: '1.1rem',
+                borderRadius: 'var(--radius-md)',
+                background: 'rgba(16, 185, 129, 0.07)',
+                border: '1px solid rgba(16, 185, 129, 0.35)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '1rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#34d399', fontWeight: 700, fontSize: '0.92rem' }}>
+                  <span>🌿</span> Adoption & Biological Lineage (दत्तक विधान व मूळ आई-वडील)
+                </div>
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    padding: '0.15rem 0.55rem',
+                    borderRadius: '10px',
+                    background: 'rgba(16, 185, 129, 0.2)',
+                    color: '#6ee7b7',
+                    fontWeight: 600,
+                  }}
+                >
+                  Adopted Member
+                </span>
+              </div>
+
+              <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.4 }}>
+                Assign original (biological) parents by picking an existing member from any family tree, or enter their names directly. You can also specify adoption date and place.
+              </p>
+
+              {/* Biological Father */}
+              <div
+                style={{
+                  background: 'rgba(0, 0, 0, 0.25)',
+                  padding: '0.85rem',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(16, 185, 129, 0.2)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.55rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <label style={{ fontSize: '0.82rem', color: '#6ee7b7', fontWeight: 600 }}>
+                    Biological / Original Father (मूळ जन्मदाते वडील)
+                  </label>
+                  <div style={{ display: 'flex', gap: '0.35rem', fontSize: '0.75rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setOriginalFatherMode('select')}
+                      className="btn"
+                      style={{
+                        padding: '0.2rem 0.55rem',
+                        fontSize: '0.72rem',
+                        background: originalFatherMode === 'select' ? 'rgba(16, 185, 129, 0.25)' : 'transparent',
+                        border: '1px solid',
+                        borderColor: originalFatherMode === 'select' ? '#10b981' : 'rgba(255,255,255,0.15)',
+                        color: originalFatherMode === 'select' ? '#6ee7b7' : 'var(--text-secondary)',
+                      }}
+                    >
+                      From Family Tree
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOriginalFatherMode('custom')}
+                      className="btn"
+                      style={{
+                        padding: '0.2rem 0.55rem',
+                        fontSize: '0.72rem',
+                        background: originalFatherMode === 'custom' ? 'rgba(16, 185, 129, 0.25)' : 'transparent',
+                        border: '1px solid',
+                        borderColor: originalFatherMode === 'custom' ? '#10b981' : 'rgba(255,255,255,0.15)',
+                        color: originalFatherMode === 'custom' ? '#6ee7b7' : 'var(--text-secondary)',
+                      }}
+                    >
+                      Custom Name
+                    </button>
+                  </div>
+                </div>
+
+                {originalFatherMode === 'select' ? (
+                  <select
+                    className="form-input"
+                    value={originalFatherId}
+                    onChange={e => setOriginalFatherId(e.target.value)}
+                  >
+                    <option value="">None / Unknown</option>
+                    <optgroup label={`Current Family (${family.name})`}>
+                      {currentFamilyOtherMembers
+                        .filter(m => m.gender === 'male' || !m.gender)
+                        .map(m => (
+                          <option key={m.id} value={m.id}>
+                            {m.firstName} {m.lastName} {m.marathiName ? `(${m.marathiName})` : ''} - Gen {m.generation}
+                          </option>
+                        ))}
+                    </optgroup>
+                    {otherFamilies.map(f => (
+                      <optgroup key={f.id} label={`Family: ${f.name}`}>
+                        {f.members
+                          .filter(m => m.gender === 'male' || !m.gender)
+                          .map(m => (
+                            <option key={m.id} value={m.id}>
+                              {m.firstName} {m.lastName} {m.marathiName ? `(${m.marathiName})` : ''} [Gen {m.generation}]
+                            </option>
+                          ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={originalFatherName}
+                    onChange={e => setOriginalFatherName(e.target.value)}
+                    placeholder="उदा. श्रीकांत अनंत जोशी / Shrikant Joshi"
+                  />
+                )}
+              </div>
+
+              {/* Biological Mother */}
+              <div
+                style={{
+                  background: 'rgba(0, 0, 0, 0.25)',
+                  padding: '0.85rem',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(16, 185, 129, 0.2)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.55rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <label style={{ fontSize: '0.82rem', color: '#6ee7b7', fontWeight: 600 }}>
+                    Biological / Original Mother (मूळ जन्मदाती आई)
+                  </label>
+                  <div style={{ display: 'flex', gap: '0.35rem', fontSize: '0.75rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setOriginalMotherMode('select')}
+                      className="btn"
+                      style={{
+                        padding: '0.2rem 0.55rem',
+                        fontSize: '0.72rem',
+                        background: originalMotherMode === 'select' ? 'rgba(16, 185, 129, 0.25)' : 'transparent',
+                        border: '1px solid',
+                        borderColor: originalMotherMode === 'select' ? '#10b981' : 'rgba(255,255,255,0.15)',
+                        color: originalMotherMode === 'select' ? '#6ee7b7' : 'var(--text-secondary)',
+                      }}
+                    >
+                      From Family Tree
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOriginalMotherMode('custom')}
+                      className="btn"
+                      style={{
+                        padding: '0.2rem 0.55rem',
+                        fontSize: '0.72rem',
+                        background: originalMotherMode === 'custom' ? 'rgba(16, 185, 129, 0.25)' : 'transparent',
+                        border: '1px solid',
+                        borderColor: originalMotherMode === 'custom' ? '#10b981' : 'rgba(255,255,255,0.15)',
+                        color: originalMotherMode === 'custom' ? '#6ee7b7' : 'var(--text-secondary)',
+                      }}
+                    >
+                      Custom Name
+                    </button>
+                  </div>
+                </div>
+
+                {originalMotherMode === 'select' ? (
+                  <select
+                    className="form-input"
+                    value={originalMotherId}
+                    onChange={e => setOriginalMotherId(e.target.value)}
+                  >
+                    <option value="">None / Unknown</option>
+                    <optgroup label={`Current Family (${family.name})`}>
+                      {currentFamilyOtherMembers
+                        .filter(m => m.gender === 'female' || !m.gender)
+                        .map(m => (
+                          <option key={m.id} value={m.id}>
+                            {m.firstName} {m.lastName} {m.marathiName ? `(${m.marathiName})` : ''} - Gen {m.generation}
+                          </option>
+                        ))}
+                    </optgroup>
+                    {otherFamilies.map(f => (
+                      <optgroup key={f.id} label={`Family: ${f.name}`}>
+                        {f.members
+                          .filter(m => m.gender === 'female' || !m.gender)
+                          .map(m => (
+                            <option key={m.id} value={m.id}>
+                              {m.firstName} {m.lastName} {m.marathiName ? `(${m.marathiName})` : ''} [Gen {m.generation}]
+                            </option>
+                          ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={originalMotherName}
+                    onChange={e => setOriginalMotherName(e.target.value)}
+                    placeholder="उदा. राधिका श्रीकांत जोशी / Radhika Joshi"
+                  />
+                )}
+              </div>
+
+              {/* Adoption Date & Adoption Place */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', color: '#6ee7b7', marginBottom: '0.35rem' }}>
+                    Adoption Date (दत्तक विधान तारीख)
+                  </label>
+                  <input
+                    type="date"
+                    className="form-input"
+                    value={adoptionDate}
+                    onChange={e => setAdoptionDate(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', color: '#6ee7b7', marginBottom: '0.35rem' }}>
+                    Adoption Place (Google Maps Searchable)
+                  </label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={adoptionPlace}
+                    onChange={e => setAdoptionPlace(e.target.value)}
+                    placeholder="उदा. पुणे, महाराष्ट्र / Pune, Maharashtra"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Occupation */}
           <div>
