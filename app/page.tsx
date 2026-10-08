@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { Family, FamilyMember, AuthUser } from '@/lib/types';
 import FamilyTreeCanvas from './components/FamilyTreeCanvas';
@@ -66,9 +66,13 @@ export default function HomePage() {
 
   const activeFamily = families.find(f => f.id === selectedFamilyId) || families[0];
 
-  const selectedMember = activeFamily
-    ? activeFamily.members.find(m => m.id === selectedMemberId) || null
-    : null;
+  // Requirement 1: Resolve selected member across all families pool so any member's details can be shown without switching family tree
+  const allMembers = useMemo(() => families.flatMap(f => f.members), [families]);
+
+  const selectedMember = useMemo(() => {
+    if (!selectedMemberId) return null;
+    return allMembers.find(m => m.id === selectedMemberId) || null;
+  }, [allMembers, selectedMemberId]);
 
   const showToast = (msg: string) => {
     setNotification(msg);
@@ -140,8 +144,9 @@ export default function HomePage() {
     if (!activeFamily) return;
 
     if (memberToEdit) {
-      // Update
-      const res = await fetch(`/api/families/${activeFamily.id}/members/${memberToEdit.id}`, {
+      // Update (respect native familyId if member is from another family)
+      const targetFamilyId = memberToEdit.familyId || activeFamily.id;
+      const res = await fetch(`/api/families/${targetFamilyId}/members/${memberToEdit.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(memberData),
@@ -149,10 +154,10 @@ export default function HomePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
 
-      // Update local state
+      // Update local state in corresponding family
       setFamilies(prev =>
         prev.map(f => {
-          if (f.id !== activeFamily.id) return f;
+          if (f.id !== targetFamilyId) return f;
           return {
             ...f,
             members: f.members.map(m => (m.id === memberToEdit.id ? { ...m, ...data.member } : m)),
@@ -189,7 +194,10 @@ export default function HomePage() {
   const handleDeleteMember = async (memberId: string) => {
     if (!activeFamily) return;
 
-    const res = await fetch(`/api/families/${activeFamily.id}/members/${memberId}`, {
+    const memberToDelete = allMembers.find(m => m.id === memberId);
+    const targetFamilyId = memberToDelete?.familyId || activeFamily.id;
+
+    const res = await fetch(`/api/families/${targetFamilyId}/members/${memberId}`, {
       method: 'DELETE',
     });
     const data = await res.json();
@@ -197,7 +205,7 @@ export default function HomePage() {
 
     setFamilies(prev =>
       prev.map(f => {
-        if (f.id !== activeFamily.id) return f;
+        if (f.id !== targetFamilyId) return f;
         return {
           ...f,
           members: f.members.filter(m => m.id !== memberId),
@@ -538,7 +546,7 @@ export default function HomePage() {
       )}
 
       {/* Responsive Member Detail View (Sidebar on laptop, Popup modal on mobile) */}
-      {activeFamily && (
+      {selectedMember && (
         <MemberDetailView
           member={selectedMember}
           family={activeFamily}
@@ -566,7 +574,7 @@ export default function HomePage() {
             setMemberToEdit(null);
           }}
           member={memberToEdit}
-          family={activeFamily}
+          family={families.find(f => f.id === memberToEdit?.familyId) || activeFamily}
           allFamilies={families}
           onSave={handleSaveMember}
           onDelete={handleDeleteMember}

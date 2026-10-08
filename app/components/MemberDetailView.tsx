@@ -409,7 +409,7 @@ export default function MemberDetailView({
           </div>
 
           <div style={{ fontSize: '0.92rem', color: 'var(--text-primary)' }}>
-            This member is an in-law in <strong>{family.name}</strong>, originally belonging to <strong>{memberNativeFamily.name}</strong>.
+            This member belongs to the <strong>{memberNativeFamily.name}</strong> family tree (currently viewed from <strong>{family.name}</strong>).
           </div>
 
           <button
@@ -809,11 +809,7 @@ export default function MemberDetailView({
                 <div
                   key={sp.id}
                   onClick={() => {
-                    if (isCrossFamily && onSwitchFamily) {
-                      onSwitchFamily(spFam.id, sp.id);
-                    } else {
-                      onSelectMember(sp.id);
-                    }
+                    onSelectMember(sp.id);
                   }}
                   style={{
                     display: 'flex',
@@ -852,9 +848,31 @@ export default function MemberDetailView({
                       </div>
                     </div>
                   </div>
-                  <span style={{ fontSize: '0.75rem', color: isCrossFamily ? '#38bdf8' : '#fb7185' }}>
-                    {isCrossFamily ? 'View Family Tree →' : 'View →'}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    {isCrossFamily && onSwitchFamily && (
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          onSwitchFamily(spFam.id, sp.id);
+                        }}
+                        className="btn btn-secondary"
+                        style={{
+                          padding: '0.2rem 0.5rem',
+                          fontSize: '0.7rem',
+                          borderRadius: '6px',
+                          color: '#38bdf8',
+                          borderColor: 'rgba(56, 189, 248, 0.4)',
+                        }}
+                        title={`Go to ${spFam.name} Tree`}
+                      >
+                        <FiExternalLink /> Tree →
+                      </button>
+                    )}
+                    <span style={{ fontSize: '0.75rem', color: isCrossFamily ? '#38bdf8' : '#fb7185' }}>
+                      View Details →
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -977,11 +995,7 @@ export default function MemberDetailView({
                   {originalFather ? (
                     <div
                       onClick={() => {
-                        if (isCrossFamilyOriginalFather && onSwitchFamily) {
-                          onSwitchFamily(originalFatherFamily.id, originalFather.id);
-                        } else {
-                          onSelectMember(originalFather.id);
-                        }
+                        onSelectMember(originalFather.id);
                       }}
                       style={{ cursor: 'pointer' }}
                     >
@@ -989,8 +1003,29 @@ export default function MemberDetailView({
                         {originalFather.firstName} {originalFather.lastName} {originalFather.marathiName ? `(${originalFather.marathiName})` : ''}
                       </div>
                       {isCrossFamilyOriginalFather && (
-                        <div style={{ fontSize: '0.7rem', color: '#38bdf8', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                          <FiExternalLink /> From {originalFatherFamily.name}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.25rem' }}>
+                          <span style={{ fontSize: '0.7rem', color: '#38bdf8' }}>
+                            From {originalFatherFamily.name}
+                          </span>
+                          {onSwitchFamily && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                onSwitchFamily(originalFatherFamily.id, originalFather.id);
+                              }}
+                              className="btn btn-secondary"
+                              style={{
+                                padding: '0.12rem 0.4rem',
+                                fontSize: '0.65rem',
+                                borderRadius: '6px',
+                                color: '#38bdf8',
+                                borderColor: 'rgba(56, 189, 248, 0.4)',
+                              }}
+                            >
+                              <FiExternalLink /> Tree →
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1020,11 +1055,7 @@ export default function MemberDetailView({
                   {originalMother ? (
                     <div
                       onClick={() => {
-                        if (isCrossFamilyOriginalMother && onSwitchFamily) {
-                          onSwitchFamily(originalMotherFamily.id, originalMother.id);
-                        } else {
-                          onSelectMember(originalMother.id);
-                        }
+                        onSelectMember(originalMother.id);
                       }}
                       style={{ cursor: 'pointer' }}
                     >
@@ -1032,8 +1063,29 @@ export default function MemberDetailView({
                         {originalMother.firstName} {originalMother.lastName} {originalMother.marathiName ? `(${originalMother.marathiName})` : ''}
                       </div>
                       {isCrossFamilyOriginalMother && (
-                        <div style={{ fontSize: '0.7rem', color: '#38bdf8', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                          <FiExternalLink /> From {originalMotherFamily.name}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.25rem' }}>
+                          <span style={{ fontSize: '0.7rem', color: '#fb7185' }}>
+                            From {originalMotherFamily.name}
+                          </span>
+                          {onSwitchFamily && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                onSwitchFamily(originalMotherFamily.id, originalMother.id);
+                              }}
+                              className="btn btn-secondary"
+                              style={{
+                                padding: '0.12rem 0.4rem',
+                                fontSize: '0.65rem',
+                                borderRadius: '6px',
+                                color: '#fb7185',
+                                borderColor: 'rgba(251, 113, 133, 0.4)',
+                              }}
+                            >
+                              <FiExternalLink /> Tree →
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>

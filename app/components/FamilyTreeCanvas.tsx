@@ -565,6 +565,10 @@ export default function FamilyTreeCanvas({
           <strong>Adopted Member</strong>
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          <span className="adopted-badge" style={{ padding: '0.1rem 0.45rem', background: 'rgba(16, 185, 129, 0.25)', border: '1px solid rgba(16, 185, 129, 0.55)', color: '#6ee7b7' }}>🌱 Biological Parents</span>
+          <strong>Original Parents Tile</strong>
+        </span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
           <span style={{ color: '#fb7185' }}>⚭</span>
           <strong>Married Couple</strong>
         </span>
@@ -728,19 +732,35 @@ export default function FamilyTreeCanvas({
                     </div>
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '1.75rem' }}>
-                      {genGroup.members.map(member => (
-                        <MemberCard
-                          key={member.id}
-                          member={member}
-                          allFamilies={allFamilies}
-                          currentFamilyId={family.id}
-                          onSwitchFamily={onSwitchFamily}
-                          isSelected={selectedMemberId === member.id}
-                          isHighlighted={isMemberHighlighted(member)}
-                          genderFilter={genderFilter}
-                          onClick={() => onSelectMember(member.id)}
-                        />
-                      ))}
+                      {genGroup.members.map(member => {
+                        const origParents = getAvailableOriginalParents(member, allFamilies);
+                        return (
+                          <div key={member.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.65rem' }}>
+                            {origParents.hasAny && (
+                              <>
+                                <OriginalParentsTile
+                                  member={member}
+                                  parentsInfo={origParents}
+                                  selectedMemberId={selectedMemberId}
+                                  onSelectMember={onSelectMember}
+                                  onSwitchFamily={onSwitchFamily}
+                                />
+                                <BiologicalConnector member={member} />
+                              </>
+                            )}
+                            <MemberCard
+                              member={member}
+                              allFamilies={allFamilies}
+                              currentFamilyId={family.id}
+                              onSwitchFamily={onSwitchFamily}
+                              isSelected={selectedMemberId === member.id}
+                              isHighlighted={isMemberHighlighted(member)}
+                              genderFilter={genderFilter}
+                              onClick={() => onSelectMember(member.id)}
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
 
                     {genIndex < generationGroups.length - 1 && (
@@ -1135,6 +1155,309 @@ function LinkedSpouseCard({
 }
 
 // ----------------------------------------------------------------------
+// Requirement 2: Helper to find original parents available across ANY family tree
+// ----------------------------------------------------------------------
+export function getAvailableOriginalParents(
+  member: FamilyMember,
+  allFamilies: Family[] = []
+): {
+  father?: FamilyMember;
+  mother?: FamilyMember;
+  fatherFamily?: Family;
+  motherFamily?: Family;
+  hasAny: boolean;
+} {
+  if (!member.isAdopted) {
+    return { hasAny: false };
+  }
+  const allMembers = allFamilies.length > 0 ? allFamilies.flatMap(f => f.members) : [];
+
+  let father: FamilyMember | undefined;
+  let mother: FamilyMember | undefined;
+
+  if (member.originalFatherId) {
+    father = allMembers.find(m => m.id === member.originalFatherId);
+  }
+  if (!father && member.originalFatherName) {
+    const q = member.originalFatherName.trim().toLowerCase();
+    father = allMembers.find(m => `${m.firstName} ${m.lastName}`.trim().toLowerCase() === q);
+  }
+
+  if (member.originalMotherId) {
+    mother = allMembers.find(m => m.id === member.originalMotherId);
+  }
+  if (!mother && member.originalMotherName) {
+    const q = member.originalMotherName.trim().toLowerCase();
+    mother = allMembers.find(m => `${m.firstName} ${m.lastName}`.trim().toLowerCase() === q);
+  }
+
+  const fatherFamily = father ? allFamilies.find(f => f.members.some(m => m.id === father!.id)) : undefined;
+  const motherFamily = mother ? allFamilies.find(f => f.members.some(m => m.id === mother!.id)) : undefined;
+
+  return {
+    father,
+    mother,
+    fatherFamily,
+    motherFamily,
+    hasAny: Boolean(father || mother),
+  };
+}
+
+// ----------------------------------------------------------------------
+// Requirement 2: Original Parents Tile Component for Adopted Child
+// Displays the biological parents as a dedicated tile on the tree canvas
+// ----------------------------------------------------------------------
+function OriginalParentsTile({
+  member,
+  parentsInfo,
+  selectedMemberId,
+  onSelectMember,
+  onSwitchFamily,
+}: {
+  member: FamilyMember;
+  parentsInfo: {
+    father?: FamilyMember;
+    mother?: FamilyMember;
+    fatherFamily?: Family;
+    motherFamily?: Family;
+    hasAny: boolean;
+  };
+  selectedMemberId: string | null;
+  onSelectMember: (id: string) => void;
+  onSwitchFamily?: (familyId: string, memberId?: string) => void;
+}) {
+  const { father, mother, fatherFamily, motherFamily } = parentsInfo;
+
+  return (
+    <div
+      className="original-parents-card"
+      style={{
+        width: '215px',
+        padding: '0.75rem 0.85rem',
+        borderRadius: '16px',
+        background: 'linear-gradient(145deg, rgba(6, 78, 59, 0.5) 0%, rgba(15, 23, 42, 0.94) 100%)',
+        border: '1px solid rgba(16, 185, 129, 0.45)',
+        boxShadow: '0 8px 24px rgba(6, 78, 59, 0.35), inset 0 1px 1px rgba(16, 185, 129, 0.25)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '0.45rem',
+        position: 'relative',
+        zIndex: 2,
+      }}
+    >
+      {/* Header Pill */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <span
+          className="adopted-badge"
+          style={{
+            fontSize: '0.62rem',
+            padding: '0.12rem 0.45rem',
+            background: 'rgba(16, 185, 129, 0.25)',
+            border: '1px solid rgba(16, 185, 129, 0.55)',
+            color: '#6ee7b7',
+          }}
+          title={`Biological parents of ${member.firstName} (दत्तक विधान - मूळ आई-वडील)`}
+        >
+          🌿 मूळ जन्मदाते (Birth Parents)
+        </span>
+        <span style={{ fontSize: '0.6rem', color: '#a7f3d0', fontWeight: 600 }}>
+          For {member.firstName}
+        </span>
+      </div>
+
+      {/* Biological Father Sub-Tile (if available in tree) */}
+      {father && (
+        <div
+          onClick={e => {
+            e.stopPropagation();
+            onSelectMember(father.id);
+          }}
+          style={{
+            padding: '0.45rem 0.6rem',
+            borderRadius: '10px',
+            background: selectedMemberId === father.id
+              ? 'rgba(56, 189, 248, 0.25)'
+              : 'rgba(14, 165, 233, 0.12)',
+            border: selectedMemberId === father.id
+              ? '1.5px solid var(--accent-gold)'
+              : '1px solid rgba(56, 189, 248, 0.35)',
+            boxShadow: selectedMemberId === father.id
+              ? '0 0 12px rgba(245, 158, 11, 0.4)'
+              : 'none',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+          }}
+          title={`Click to view details of biological father: ${father.firstName} ${father.lastName}`}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.15rem' }}>
+            <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'var(--male-primary)' }}>
+              ♂ Biological Father (मूळ वडील)
+            </span>
+            {fatherFamily && (
+              <span
+                style={{
+                  fontSize: '0.6rem',
+                  padding: '0.05rem 0.35rem',
+                  borderRadius: '6px',
+                  background: 'rgba(56, 189, 248, 0.2)',
+                  color: '#7dd3fc',
+                  fontWeight: 600,
+                }}
+              >
+                {fatherFamily.name}
+              </span>
+            )}
+          </div>
+
+          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {father.firstName} {father.lastName}
+          </div>
+          {father.marathiName && (
+            <div style={{ fontSize: '0.72rem', color: '#fef08a', fontFamily: "'Noto Sans Devanagari', sans-serif" }}>
+              {father.marathiName}
+            </div>
+          )}
+
+          {fatherFamily && onSwitchFamily && (
+            <div style={{ marginTop: '0.25rem', display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  onSwitchFamily(fatherFamily.id, father.id);
+                }}
+                className="btn btn-secondary"
+                style={{
+                  padding: '0.15rem 0.4rem',
+                  fontSize: '0.62rem',
+                  borderRadius: '6px',
+                  gap: '0.2rem',
+                  color: '#38bdf8',
+                  borderColor: 'rgba(56, 189, 248, 0.3)',
+                }}
+                title={`Switch tree to ${fatherFamily.name}`}
+              >
+                <FiExternalLink style={{ fontSize: '0.65rem' }} /> {fatherFamily.name} Tree →
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Biological Mother Sub-Tile (if available in tree) */}
+      {mother && (
+        <div
+          onClick={e => {
+            e.stopPropagation();
+            onSelectMember(mother.id);
+          }}
+          style={{
+            padding: '0.45rem 0.6rem',
+            borderRadius: '10px',
+            background: selectedMemberId === mother.id
+              ? 'rgba(251, 113, 133, 0.25)'
+              : 'rgba(244, 63, 94, 0.12)',
+            border: selectedMemberId === mother.id
+              ? '1.5px solid var(--accent-gold)'
+              : '1px solid rgba(251, 113, 133, 0.35)',
+            boxShadow: selectedMemberId === mother.id
+              ? '0 0 12px rgba(245, 158, 11, 0.4)'
+              : 'none',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+          }}
+          title={`Click to view details of biological mother: ${mother.firstName} ${mother.lastName}`}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.15rem' }}>
+            <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'var(--female-primary)' }}>
+              ♀ Biological Mother (मूळ आई)
+            </span>
+            {motherFamily && (
+              <span
+                style={{
+                  fontSize: '0.6rem',
+                  padding: '0.05rem 0.35rem',
+                  borderRadius: '6px',
+                  background: 'rgba(251, 113, 133, 0.2)',
+                  color: '#fbcfe8',
+                  fontWeight: 600,
+                }}
+              >
+                {motherFamily.name}
+              </span>
+            )}
+          </div>
+
+          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {mother.firstName} {mother.lastName}
+          </div>
+          {mother.marathiName && (
+            <div style={{ fontSize: '0.72rem', color: '#fef08a', fontFamily: "'Noto Sans Devanagari', sans-serif" }}>
+              {mother.marathiName}
+            </div>
+          )}
+
+          {motherFamily && onSwitchFamily && (
+            <div style={{ marginTop: '0.25rem', display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  onSwitchFamily(motherFamily.id, mother.id);
+                }}
+                className="btn btn-secondary"
+                style={{
+                  padding: '0.15rem 0.4rem',
+                  fontSize: '0.62rem',
+                  borderRadius: '6px',
+                  gap: '0.2rem',
+                  color: '#fb7185',
+                  borderColor: 'rgba(251, 113, 133, 0.3)',
+                }}
+                title={`Switch tree to ${motherFamily.name}`}
+              >
+                <FiExternalLink style={{ fontSize: '0.65rem' }} /> {motherFamily.name} Tree →
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------
+// Biological Connector Component between Adopted Member & Original Parents Tile
+// ----------------------------------------------------------------------
+function BiologicalConnector({ member }: { member: FamilyMember }) {
+  return (
+    <div className="biological-connector">
+      <div className="biological-badge-circle" title={`Biological parent connection for ${member.firstName} (मूळ जन्मदाते नाते)`}>
+        🌱
+      </div>
+      <span style={{ fontSize: '0.6rem', color: '#34d399', marginTop: '2px', fontWeight: 700 }}>
+        मूळ
+      </span>
+      <span
+        style={{
+          fontSize: '0.52rem',
+          color: '#a7f3d0',
+          background: 'rgba(16, 185, 129, 0.25)',
+          border: '1px solid rgba(16, 185, 129, 0.45)',
+          padding: '1px 4px',
+          borderRadius: '5px',
+          whiteSpace: 'nowrap',
+          marginTop: '2px',
+          fontWeight: 700,
+        }}
+      >
+        Birth Roots
+      </span>
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------
 // Recursive Pedigree Tree Node Component
 // Renders couple side-by-side, vertical stem down, and horizontal branch to children
 // ----------------------------------------------------------------------
@@ -1164,6 +1487,10 @@ function PedigreeTreeNode({
   const allPool = useMemo(() => {
     return allFamilies.length > 0 ? allFamilies.flatMap(f => f.members) : [primary];
   }, [allFamilies, primary]);
+
+  const primaryOriginalParents = useMemo(() => {
+    return getAvailableOriginalParents(primary, allFamilies);
+  }, [primary, allFamilies]);
 
   return (
     <div
@@ -1213,6 +1540,20 @@ function PedigreeTreeNode({
           zIndex: 2,
         }}
       >
+        {/* Requirement 2: Original Parents Tile for Adopted Child */}
+        {primaryOriginalParents.hasAny && (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.65rem' }}>
+            <OriginalParentsTile
+              member={primary}
+              parentsInfo={primaryOriginalParents}
+              selectedMemberId={selectedMemberId}
+              onSelectMember={onSelectMember}
+              onSwitchFamily={onSwitchFamily}
+            />
+            <BiologicalConnector member={primary} />
+          </div>
+        )}
+
         {/* Primary Member */}
         <MemberCard
           member={primary}
@@ -1226,90 +1567,108 @@ function PedigreeTreeNode({
         />
 
         {/* Spouses side-by-side with Marriage Heart Badge */}
-        {spouses.map(spouse => (
-          <React.Fragment key={spouse.id}>
-            {/* Marriage Connection Icon & Wedding Year */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                margin: '0 0.1rem',
-              }}
-            >
+        {spouses.map(spouse => {
+          const spouseOriginalParents = getAvailableOriginalParents(spouse, allFamilies);
+
+          return (
+            <React.Fragment key={spouse.id}>
+              {/* Marriage Connection Icon & Wedding Year */}
               <div
                 style={{
-                  width: '28px',
-                  height: '28px',
-                  borderRadius: '50%',
-                  background: 'rgba(244, 63, 94, 0.2)',
-                  border: '1px solid rgba(244, 63, 94, 0.5)',
                   display: 'flex',
+                  flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#fb7185',
-                  fontSize: '0.85rem',
-                  boxShadow: '0 0 10px rgba(244, 63, 94, 0.3)',
+                  margin: '0 0.1rem',
                 }}
-                title="Married Couple"
               >
-                <FiHeart />
+                <div
+                  style={{
+                    width: '28px',
+                    height: '28px',
+                    borderRadius: '50%',
+                    background: 'rgba(244, 63, 94, 0.2)',
+                    border: '1px solid rgba(244, 63, 94, 0.5)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#fb7185',
+                    fontSize: '0.85rem',
+                    boxShadow: '0 0 10px rgba(244, 63, 94, 0.3)',
+                  }}
+                  title="Married Couple"
+                >
+                  <FiHeart />
+                </div>
+                <span style={{ fontSize: '0.64rem', color: '#fb7185', marginTop: '2px', fontWeight: 700 }}>
+                  ⚭
+                </span>
+                {/* Requirement 1: Cross-Cousin Marriage Indicator */}
+                {isCrossCousinMarriage(primary, spouse, allPool) && (
+                  <span
+                    style={{
+                      fontSize: '0.54rem',
+                      color: '#f472b6',
+                      background: 'rgba(244, 63, 94, 0.25)',
+                      border: '1px solid rgba(244, 63, 94, 0.45)',
+                      padding: '1px 4px',
+                      borderRadius: '5px',
+                      whiteSpace: 'nowrap',
+                      marginTop: '2px',
+                      fontWeight: 700,
+                    }}
+                    title={`Cross-Cousin Marriage (${getCrossCousinMarathiLabel(spouse)})`}
+                  >
+                    {getCrossCousinMarathiLabel(spouse)}
+                  </span>
+                )}
+                {(primary.marriageDate || spouse.marriageDate) && (
+                  <span
+                    style={{
+                      fontSize: '0.58rem',
+                      color: '#fbcfe8',
+                      background: 'rgba(244, 63, 94, 0.25)',
+                      border: '1px solid rgba(244, 63, 94, 0.35)',
+                      padding: '1px 5px',
+                      borderRadius: '6px',
+                      whiteSpace: 'nowrap',
+                      marginTop: '2px',
+                    }}
+                    title={`Married: ${primary.marriageDate || spouse.marriageDate}${primary.marriagePlace ? ` at ${primary.marriagePlace}` : ''}`}
+                  >
+                    {new Date(primary.marriageDate || spouse.marriageDate!).getFullYear()}
+                  </span>
+                )}
               </div>
-              <span style={{ fontSize: '0.64rem', color: '#fb7185', marginTop: '2px', fontWeight: 700 }}>
-                ⚭
-              </span>
-              {/* Requirement 1: Cross-Cousin Marriage Indicator */}
-              {isCrossCousinMarriage(primary, spouse, allPool) && (
-                <span
-                  style={{
-                    fontSize: '0.54rem',
-                    color: '#f472b6',
-                    background: 'rgba(244, 63, 94, 0.25)',
-                    border: '1px solid rgba(244, 63, 94, 0.45)',
-                    padding: '1px 4px',
-                    borderRadius: '5px',
-                    whiteSpace: 'nowrap',
-                    marginTop: '2px',
-                    fontWeight: 700,
-                  }}
-                  title={`Cross-Cousin Marriage (${getCrossCousinMarathiLabel(spouse)})`}
-                >
-                  {getCrossCousinMarathiLabel(spouse)}
-                </span>
-              )}
-              {(primary.marriageDate || spouse.marriageDate) && (
-                <span
-                  style={{
-                    fontSize: '0.58rem',
-                    color: '#fbcfe8',
-                    background: 'rgba(244, 63, 94, 0.25)',
-                    border: '1px solid rgba(244, 63, 94, 0.35)',
-                    padding: '1px 5px',
-                    borderRadius: '6px',
-                    whiteSpace: 'nowrap',
-                    marginTop: '2px',
-                  }}
-                  title={`Married: ${primary.marriageDate || spouse.marriageDate}${primary.marriagePlace ? ` at ${primary.marriagePlace}` : ''}`}
-                >
-                  {new Date(primary.marriageDate || spouse.marriageDate!).getFullYear()}
-                </span>
-              )}
-            </div>
 
-            {/* Spouse Member Card */}
-            <MemberCard
-              member={spouse}
-              allFamilies={allFamilies}
-              currentFamilyId={currentFamilyId}
-              onSwitchFamily={onSwitchFamily}
-              isSelected={selectedMemberId === spouse.id}
-              isHighlighted={isMemberHighlighted(spouse)}
-              genderFilter={genderFilter}
-              onClick={() => onSelectMember(spouse.id)}
-            />
-          </React.Fragment>
-        ))}
+              {/* Spouse Member Card */}
+              <MemberCard
+                member={spouse}
+                allFamilies={allFamilies}
+                currentFamilyId={currentFamilyId}
+                onSwitchFamily={onSwitchFamily}
+                isSelected={selectedMemberId === spouse.id}
+                isHighlighted={isMemberHighlighted(spouse)}
+                genderFilter={genderFilter}
+                onClick={() => onSelectMember(spouse.id)}
+              />
+
+              {/* If spouse is adopted with original parents available in any family tree */}
+              {spouseOriginalParents.hasAny && (
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.65rem' }}>
+                  <BiologicalConnector member={spouse} />
+                  <OriginalParentsTile
+                    member={spouse}
+                    parentsInfo={spouseOriginalParents}
+                    selectedMemberId={selectedMemberId}
+                    onSelectMember={onSelectMember}
+                    onSwitchFamily={onSwitchFamily}
+                  />
+                </div>
+              )}
+            </React.Fragment>
+          );
+        })}
 
         {/* Intra-tree Spouses (Symmetric, richly styled LinkedSpouseCard) */}
         {intraSpouses && intraSpouses.map(isp => {
