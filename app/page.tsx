@@ -29,25 +29,11 @@ export default function HomePage() {
   const [createFamilyModalOpen, setCreateFamilyModalOpen] = useState(false);
   const [memberToEdit, setMemberToEdit] = useState<FamilyMember | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
-  const [introModalOpen, setIntroModalOpen] = useState(false);
-
-  // Check first-time page load to show Dear Sweetheart Announcement Modal
-  useEffect(() => {
-    try {
-      const seen = sessionStorage.getItem('dear_sweetheart_intro_seen');
-      if (!seen) {
-        setIntroModalOpen(true);
-      }
-    } catch {
-      setIntroModalOpen(true);
-    }
-  }, []);
+  // Dear Sweetheart Announcement Modal - appears on first visit and every page refresh
+  const [introModalOpen, setIntroModalOpen] = useState(true);
 
   const handleCloseIntroModal = () => {
     setIntroModalOpen(false);
-    try {
-      sessionStorage.setItem('dear_sweetheart_intro_seen', 'true');
-    } catch {}
   };
 
   // Load families and auth status
