@@ -1,6 +1,5 @@
 'use client';
 import React, { useEffect, useState } from 'react';
-import Image from 'next/image';
 import { FiX, FiCalendar, FiFeather, FiHeart, FiArrowRight } from 'react-icons/fi';
 
 interface IntroLogoModalProps {
@@ -34,9 +33,9 @@ export default function IntroLogoModal({ isOpen, onClose }: IntroLogoModalProps)
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(3, 6, 12, 0.88)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
+        background: 'rgba(3, 6, 14, 0.88)',
+        backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
         zIndex: 9999,
         display: 'flex',
         alignItems: 'center',
@@ -51,12 +50,12 @@ export default function IntroLogoModal({ isOpen, onClose }: IntroLogoModalProps)
         style={{
           position: 'relative',
           width: '100%',
-          maxWidth: '460px',
-          background: 'linear-gradient(165deg, rgba(22, 30, 49, 0.95) 0%, rgba(10, 16, 28, 0.98) 100%)',
-          border: '1.5px solid rgba(245, 158, 11, 0.45)',
+          maxWidth: '520px',
+          background: 'linear-gradient(165deg, rgba(17, 25, 42, 0.94) 0%, rgba(8, 14, 25, 0.98) 100%)',
+          border: '1.5px solid rgba(245, 158, 11, 0.4)',
           borderRadius: '28px',
-          boxShadow: '0 25px 70px rgba(0, 0, 0, 0.85), 0 0 50px rgba(245, 158, 11, 0.22), 0 0 90px rgba(236, 72, 153, 0.18)',
-          padding: '2rem 1.75rem 2.25rem 1.75rem',
+          boxShadow: '0 30px 80px rgba(0, 0, 0, 0.88), 0 0 50px rgba(245, 158, 11, 0.22), 0 0 90px rgba(236, 72, 153, 0.2)',
+          padding: '2.5rem 2rem 2.25rem 2rem',
           textAlign: 'center',
           display: 'flex',
           flexDirection: 'column',
@@ -67,16 +66,17 @@ export default function IntroLogoModal({ isOpen, onClose }: IntroLogoModalProps)
         }}
         onClick={e => e.stopPropagation()}
       >
-        {/* Decorative Top Ambient Glow */}
+        {/* Ambient Warm & Romantic Light behind Title */}
         <div
           style={{
             position: 'absolute',
-            top: '-50px',
+            top: '20px',
             left: '50%',
             transform: 'translateX(-50%)',
-            width: '280px',
-            height: '100px',
-            background: 'radial-gradient(ellipse at center, rgba(236, 72, 153, 0.35), transparent 70%)',
+            width: '360px',
+            height: '240px',
+            background: 'radial-gradient(ellipse at center, rgba(236, 72, 153, 0.22) 0%, rgba(245, 158, 11, 0.15) 45%, transparent 75%)',
+            filter: 'blur(35px)',
             pointerEvents: 'none',
           }}
         />
@@ -120,49 +120,49 @@ export default function IntroLogoModal({ isOpen, onClose }: IntroLogoModalProps)
           <FiX style={{ fontSize: '1.25rem' }} />
         </button>
 
-        {/* Logo Container */}
+        {/* Title Calligraphy - Seamlessly integrated with background, zero white box */}
         <div
           style={{
             position: 'relative',
             width: '100%',
-            maxWidth: '320px',
-            aspectRatio: '1 / 1',
-            borderRadius: '22px',
-            overflow: 'hidden',
-            boxShadow: '0 12px 35px rgba(0, 0, 0, 0.6), 0 0 30px rgba(245, 158, 11, 0.18)',
-            border: '1px solid rgba(255, 255, 255, 0.15)',
-            background: '#070b13',
-            transition: 'transform 0.3s ease',
+            maxWidth: '380px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '0.5rem 0',
           }}
         >
           <img
             src="/Dear-sweetheart-logo.png"
-            alt="Dear Sweetheart Logo"
+            alt="Dear Sweetheart"
             style={{
               width: '100%',
-              height: '100%',
-              objectFit: 'cover',
+              height: 'auto',
+              maxHeight: '320px',
+              objectFit: 'contain',
               display: 'block',
+              filter: 'drop-shadow(0 14px 28px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 35px rgba(244, 63, 94, 0.25))',
+              transition: 'transform 0.3s ease',
             }}
           />
         </div>
 
-        {/* Texts Below Logo */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.65rem', width: '100%' }}>
+        {/* Texts Below Title */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem', width: '100%', zIndex: 2 }}>
           {/* "written by Aniket Arun Linge" */}
           <div
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '0.45rem',
-              fontSize: '1.15rem',
+              gap: '0.5rem',
+              fontSize: '1.2rem',
               fontWeight: 700,
               letterSpacing: '0.02em',
               color: 'var(--text-primary)',
-              textShadow: '0 2px 10px rgba(0,0,0,0.5)',
+              textShadow: '0 2px 12px rgba(0,0,0,0.6)',
             }}
           >
-            <FiFeather style={{ color: 'var(--accent-gold)', fontSize: '1.1rem' }} />
+            <FiFeather style={{ color: 'var(--accent-gold)', fontSize: '1.2rem', flexShrink: 0 }} />
             <span>written by <strong style={{ color: '#fef08a' }}>Aniket Arun Linge</strong></span>
           </div>
 
@@ -171,21 +171,21 @@ export default function IntroLogoModal({ isOpen, onClose }: IntroLogoModalProps)
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '0.5rem',
-              padding: '0.45rem 1.15rem',
-              borderRadius: '25px',
-              background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.22) 0%, rgba(244, 63, 94, 0.15) 100%)',
-              border: '1px solid rgba(236, 72, 153, 0.45)',
+              gap: '0.55rem',
+              padding: '0.5rem 1.35rem',
+              borderRadius: '30px',
+              background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.25) 0%, rgba(244, 63, 94, 0.18) 100%)',
+              border: '1.5px solid rgba(236, 72, 153, 0.5)',
               color: '#fbcfe8',
-              fontSize: '0.98rem',
+              fontSize: '1.02rem',
               fontWeight: 700,
-              boxShadow: '0 4px 18px rgba(236, 72, 153, 0.25)',
+              boxShadow: '0 6px 22px rgba(236, 72, 153, 0.3)',
               letterSpacing: '0.03em',
             }}
           >
-            <FiCalendar style={{ color: '#fb7185', fontSize: '1rem' }} />
+            <FiCalendar style={{ color: '#fb7185', fontSize: '1.1rem' }} />
             <span>Releasing on <strong style={{ color: '#fff' }}>14th Feb, 2027</strong></span>
-            <FiHeart style={{ color: '#fb7185', fontSize: '0.95rem' }} />
+            <FiHeart style={{ color: '#fb7185', fontSize: '1.05rem' }} />
           </div>
         </div>
 
@@ -195,7 +195,7 @@ export default function IntroLogoModal({ isOpen, onClose }: IntroLogoModalProps)
           onClick={onClose}
           className="btn btn-rose"
           style={{
-            marginTop: '0.35rem',
+            marginTop: '0.5rem',
             width: '100%',
             maxWidth: '260px',
             padding: '0.65rem 1.25rem',
@@ -204,6 +204,7 @@ export default function IntroLogoModal({ isOpen, onClose }: IntroLogoModalProps)
             borderRadius: '25px',
             justifyContent: 'center',
             boxShadow: '0 4px 20px rgba(244, 63, 94, 0.4)',
+            zIndex: 2,
           }}
         >
           <span>Enter Family Tree</span>
