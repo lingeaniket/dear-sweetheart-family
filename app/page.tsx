@@ -6,6 +6,7 @@ import FamilyTreeCanvas from './components/FamilyTreeCanvas';
 import MemberDetailView from './components/MemberDetailView';
 import MemberEditModal from './components/MemberEditModal';
 import FamilyCreateModal from './components/FamilyCreateModal';
+import IntroLogoModal from './components/IntroLogoModal';
 import {
   FiUsers,
   FiDownload,
@@ -28,6 +29,26 @@ export default function HomePage() {
   const [createFamilyModalOpen, setCreateFamilyModalOpen] = useState(false);
   const [memberToEdit, setMemberToEdit] = useState<FamilyMember | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
+  const [introModalOpen, setIntroModalOpen] = useState(false);
+
+  // Check first-time page load to show Dear Sweetheart Announcement Modal
+  useEffect(() => {
+    try {
+      const seen = sessionStorage.getItem('dear_sweetheart_intro_seen');
+      if (!seen) {
+        setIntroModalOpen(true);
+      }
+    } catch {
+      setIntroModalOpen(true);
+    }
+  }, []);
+
+  const handleCloseIntroModal = () => {
+    setIntroModalOpen(false);
+    try {
+      sessionStorage.setItem('dear_sweetheart_intro_seen', 'true');
+    } catch {}
+  };
 
   // Load families and auth status
   const loadData = async () => {
@@ -268,22 +289,44 @@ export default function HomePage() {
 
       {/* Hero Header */}
       <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            padding: '0.35rem 1rem',
-            borderRadius: '30px',
-            background: 'rgba(245, 158, 11, 0.1)',
-            border: '1px solid rgba(245, 158, 11, 0.3)',
-            color: 'var(--accent-gold)',
-            fontSize: '0.82rem',
-            fontWeight: 600,
-            marginBottom: '0.75rem',
-          }}
-        >
-          <FiCompass /> Heritage & Kinship Archive
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              padding: '0.35rem 1rem',
+              borderRadius: '30px',
+              background: 'rgba(245, 158, 11, 0.1)',
+              border: '1px solid rgba(245, 158, 11, 0.3)',
+              color: 'var(--accent-gold)',
+              fontSize: '0.82rem',
+              fontWeight: 600,
+            }}
+          >
+            <FiCompass /> Heritage & Kinship Archive
+          </div>
+          <button
+            type="button"
+            onClick={() => setIntroModalOpen(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              padding: '0.35rem 0.95rem',
+              borderRadius: '30px',
+              background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.18), rgba(244, 63, 94, 0.12))',
+              border: '1px solid rgba(236, 72, 153, 0.38)',
+              color: '#fbcfe8',
+              fontSize: '0.82rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+            }}
+            title="View Release Announcement: Written by Aniket Arun Linge, Releasing on 14th Feb, 2027"
+          >
+            <FiHeart style={{ color: '#fb7185' }} /> Releasing on 14th Feb, 2027
+          </button>
         </div>
         <h1 style={{ fontSize: '2.5rem', marginBottom: '0.5rem', letterSpacing: '-0.02em' }}>
           Dear <span className="text-gradient-romance">Sweetheart</span> Family Tree
@@ -590,6 +633,12 @@ export default function HomePage() {
           setSelectedFamilyId(newFamily.id);
           showToast(`Family "${newFamily.name}" created successfully!`);
         }}
+      />
+
+      {/* First-Time Page Load Dear Sweetheart Announcement Modal */}
+      <IntroLogoModal
+        isOpen={introModalOpen}
+        onClose={handleCloseIntroModal}
       />
     </div>
   );
