@@ -1,8 +1,21 @@
 'use client';
 import React, { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 import { FiX, FiCalendar, FiFeather, FiHeart, FiArrowRight } from 'react-icons/fi';
+
+const ThreeLogoCanvas = dynamic(() => import('./ThreeLogoCanvas'), {
+  ssr: false,
+  loading: () => (
+    <img
+      src="/Dear-sweetheart-logo.png?v=2"
+      alt="Dear Sweetheart"
+      className="cinematic-logo-img"
+      style={{ width: '100%', height: 'auto', maxHeight: '300px', objectFit: 'contain' }}
+    />
+  ),
+});
 
 interface IntroLogoModalProps {
   isOpen: boolean;
@@ -107,14 +120,7 @@ export default function IntroLogoModal({ isOpen, onClose, isLoading = false }: I
         {/* Cinematic Title Logo with Handwritten Ink Reveal & Floating Breathing Motion */}
         <div className="cinematic-logo-container">
           {animationCompleted ? (
-            <motion.img
-              src="/Dear-sweetheart-logo.png?v=2"
-              alt="Dear Sweetheart"
-              className="cinematic-logo-img"
-              initial={{ opacity: 0.95 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.3 }}
-            />
+            <ThreeLogoCanvas />
           ) : (
             <svg
               viewBox="0 0 1254 1254"
