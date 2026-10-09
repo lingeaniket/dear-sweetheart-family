@@ -40,8 +40,12 @@ export default function Navbar() {
   return (
     <header className="navbar">
       <Link href="/" className="nav-brand">
-        <div className="brand-icon" style={{ overflow: 'hidden', padding: '2px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <img src="/favicon.png" alt="Dear Sweetheart Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+        <div className="nav-brand-logo">
+          <img
+            src="/favicon.png"
+            alt="Dear Sweetheart Logo"
+            className="nav-brand-logo-img"
+          />
         </div>
         <div>
           <div className="brand-title">

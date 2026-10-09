@@ -141,6 +141,36 @@ h1, h2, h3, h4 {
   gap: 0.75rem;
 }
 
+.nav-brand-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1.5px solid rgba(245, 158, 11, 0.5);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4), 0 0 16px rgba(254, 240, 138, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  flex-shrink: 0;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.nav-brand-logo:hover {
+  transform: scale(1.06);
+  border-color: #f59e0b;
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4), 0 0 22px rgba(254, 240, 138, 0.45);
+}
+
+.nav-brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
+}
+
 .brand-icon {
   width: 42px;
   height: 42px;
@@ -1011,46 +1041,6 @@ h1, h2, h3, h4 {
   text-shadow: 0 0 12px rgba(245, 158, 11, 0.6);
   opacity: 0.95;
   text-align: center;
-}
-
-/* Services Loading Indicator inside Intro Modal */
-.cinematic-loading-box {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1.6rem;
-  border-radius: 30px;
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 41, 59, 0.8) 100%);
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.5), 0 0 20px rgba(245, 158, 11, 0.15);
-  margin-top: 0.5rem;
-  z-index: 2;
-  animation: fadeIn 0.3s ease-out;
-}
-
-.cinematic-loading-spinner {
-  width: 20px;
-  height: 20px;
-  border: 2.5px solid rgba(245, 158, 11, 0.2);
-  border-top-color: #f59e0b;
-  border-right-color: #ec4899;
-  border-radius: 50%;
-  animation: cinematicSpinner 0.8s linear infinite;
-}
-
-@keyframes cinematicSpinner {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-.cinematic-loading-text {
-  font-size: 0.92rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  background: linear-gradient(135deg, #fef08a 0%, #fbcfe8 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
 }
 
 /* Family Tiles Management Styles for 50+ Families */

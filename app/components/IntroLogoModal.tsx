@@ -125,15 +125,8 @@ export default function IntroLogoModal({ isOpen, onClose, isLoading = false }: I
           </div>
         </div>
 
-        {/* Action Button or Services Loading Status */}
-        {isLoading ? (
-          <div className="cinematic-loading-box">
-            <div className="cinematic-loading-spinner" />
-            <span className="cinematic-loading-text">
-              Connecting database &amp; loading services...
-            </span>
-          </div>
-        ) : (
+        {/* Action Button - appears once services are loaded */}
+        {!isLoading && (
           <button
             type="button"
             onClick={handleEnterFamilyTree}
