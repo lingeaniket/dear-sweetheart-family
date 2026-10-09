@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { Family, FamilyMember, AuthUser, getKinshipInFamily } from '@/lib/types';
 import MemberEditModal from '../components/MemberEditModal';
 import FamilyCreateModal from '../components/FamilyCreateModal';
+import FamilyEditModal from '../components/FamilyEditModal';
 import {
   FiUsers,
   FiPlus,
   FiEdit,
+  FiEdit2,
   FiTrash2,
   FiSearch,
   FiCheckCircle,
@@ -32,6 +34,7 @@ export default function ManagePage() {
 
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [createFamilyModalOpen, setCreateFamilyModalOpen] = useState(false);
+  const [editFamilyModalOpen, setEditFamilyModalOpen] = useState(false);
   const [memberToEdit, setMemberToEdit] = useState<FamilyMember | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -288,6 +291,16 @@ export default function ManagePage() {
           >
             <FiPlus /> New Family
           </button>
+          {activeFamily && (
+            <button
+              onClick={() => setEditFamilyModalOpen(true)}
+              className="btn btn-secondary"
+              style={{ padding: '0.45rem 0.85rem', fontSize: '0.8rem', gap: '0.35rem' }}
+              title={`Edit ${activeFamily.name} details`}
+            >
+              <FiEdit2 /> Edit Family
+            </button>
+          )}
         </div>
 
         {/* Filters */}
@@ -614,6 +627,25 @@ export default function ManagePage() {
           showToast(`Family "${newFamily.name}" created successfully!`);
         }}
       />
+
+      {/* Family Edit Modal */}
+      {activeFamily && (
+        <FamilyEditModal
+          isOpen={editFamilyModalOpen}
+          onClose={() => setEditFamilyModalOpen(false)}
+          family={activeFamily}
+          onSaved={updatedFamily => {
+            setFamilies(prev => prev.map(f => (f.id === updatedFamily.id ? { ...f, ...updatedFamily } : f)));
+            showToast(`Family "${updatedFamily.name}" updated successfully!`);
+          }}
+          onDeleted={familyId => {
+            setFamilies(prev => prev.filter(f => f.id !== familyId));
+            const remaining = families.filter(f => f.id !== familyId);
+            setSelectedFamilyId(remaining[0]?.id || '');
+            showToast('Family deleted successfully.');
+          }}
+        />
+      )}
     </div>
   );
 }

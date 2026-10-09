@@ -1,11 +1,12 @@
 'use client';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { Family, FamilyMember, AuthUser } from '@/lib/types';
 import FamilyTreeCanvas from './components/FamilyTreeCanvas';
 import MemberDetailView from './components/MemberDetailView';
 import MemberEditModal from './components/MemberEditModal';
 import FamilyCreateModal from './components/FamilyCreateModal';
+import FamilyEditModal from './components/FamilyEditModal';
 import IntroLogoModal from './components/IntroLogoModal';
 import {
   FiUsers,
@@ -17,6 +18,16 @@ import {
   FiCalendar,
   FiHeart,
   FiCheck,
+  FiEdit2,
+  FiSearch,
+  FiX,
+  FiChevronLeft,
+  FiChevronRight,
+  FiChevronDown,
+  FiChevronUp,
+  FiGrid,
+  FiSliders,
+  FiArrowDown,
 } from 'react-icons/fi';
 
 export default function HomePage() {
@@ -27,8 +38,17 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [createFamilyModalOpen, setCreateFamilyModalOpen] = useState(false);
+  const [editFamilyModalOpen, setEditFamilyModalOpen] = useState(false);
+  const [familyToEdit, setFamilyToEdit] = useState<Family | null>(null);
   const [memberToEdit, setMemberToEdit] = useState<FamilyMember | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
+
+  // Management controls for 50+ family tiles
+  const [familySearch, setFamilySearch] = useState('');
+  const [familyViewMode, setFamilyViewMode] = useState<'strip' | 'grid'>('strip');
+  const [tilesCollapsed, setTilesCollapsed] = useState(false);
+  const familyStripRef = useRef<HTMLDivElement>(null);
+
   // Dear Sweetheart Announcement Modal - appears on first visit and every page refresh
   const [introModalOpen, setIntroModalOpen] = useState(true);
 
@@ -84,6 +104,39 @@ export default function HomePage() {
   const showToast = (msg: string) => {
     setNotification(msg);
     setTimeout(() => setNotification(null), 3500);
+  };
+
+  const scrollStrip = (offset: number) => {
+    if (familyStripRef.current) {
+      familyStripRef.current.scrollBy({ left: offset, behavior: 'smooth' });
+    }
+  };
+
+  const filteredFamilies = useMemo(() => {
+    if (!familySearch.trim()) return families;
+    const q = familySearch.toLowerCase();
+    return families.filter(
+      f =>
+        f.name.toLowerCase().includes(q) ||
+        (f.origin && f.origin.toLowerCase().includes(q)) ||
+        (f.motto && f.motto.toLowerCase().includes(q)) ||
+        (f.description && f.description.toLowerCase().includes(q))
+    );
+  }, [families, familySearch]);
+
+  const handleFamilySaved = (updatedFamily: Family) => {
+    setFamilies(prev => prev.map(f => (f.id === updatedFamily.id ? { ...f, ...updatedFamily } : f)));
+    showToast(`Family "${updatedFamily.name}" updated successfully!`);
+  };
+
+  const handleFamilyDeleted = (familyId: string) => {
+    setFamilies(prev => prev.filter(f => f.id !== familyId));
+    if (selectedFamilyId === familyId) {
+      const remaining = families.filter(f => f.id !== familyId);
+      setSelectedFamilyId(remaining[0]?.id || '');
+      setSelectedMemberId(null);
+    }
+    showToast('Family deleted successfully.');
   };
 
   // Export current active family to XLSX
@@ -324,146 +377,455 @@ export default function HomePage() {
         </p>
       </div>
 
-      {/* REQUIREMENT 4: Family Selection Pills */}
+      {/* REQUIREMENT 4: Family Selection & Tiles Management for 50+ Families */}
       <div style={{ marginBottom: '2rem' }}>
-        <div
-          style={{
-            fontSize: '0.82rem',
-            textTransform: 'uppercase',
-            letterSpacing: '0.08em',
-            color: 'var(--text-secondary)',
-            fontWeight: 700,
-            marginBottom: '0.8rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span>Select A Family To View:</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--accent-gold)' }}>
+        {/* Top Control Bar */}
+        <div className="family-management-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+            <span
+              style={{
+                fontSize: '0.82rem',
+                textTransform: 'uppercase',
+                letterSpacing: '0.08em',
+                color: 'var(--text-secondary)',
+                fontWeight: 700,
+              }}
+            >
+              Select A Family:
+            </span>
+            <span style={{ fontSize: '0.78rem', color: 'var(--accent-gold)', fontWeight: 600 }}>
               ({families.length} Families Available)
             </span>
-          </div>
-          {currentUser && (
-            <button
-              onClick={() => setCreateFamilyModalOpen(true)}
-              className="btn btn-secondary"
-              style={{ fontSize: '0.78rem', padding: '0.35rem 0.75rem', gap: '0.35rem' }}
-            >
-              <FiPlus /> Add New Family
-            </button>
-          )}
-        </div>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-            gap: '1rem',
-          }}
-        >
-          {families.map(fam => {
-            const isSelected = fam.id === activeFamily?.id;
-            const famMales = fam.members.filter(m => m.gender === 'male').length;
-            const famFemales = fam.members.filter(m => m.gender === 'female').length;
-
-            return (
-              <div
-                key={fam.id}
-                onClick={() => {
-                  setSelectedFamilyId(fam.id);
+            {/* Quick Direct Jump Dropdown (Instant Access to any family without scrolling) */}
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+              <select
+                aria-label="Quick jump to family"
+                value={selectedFamilyId}
+                onChange={e => {
+                  setSelectedFamilyId(e.target.value);
                   setSelectedMemberId(null);
+                  document.getElementById('family-tree-canvas-section')?.scrollIntoView({ behavior: 'smooth' });
                 }}
-                className="glassmorphism-card"
+                className="form-input"
                 style={{
-                  padding: '1.1rem',
-                  cursor: 'pointer',
-                  borderColor: isSelected ? 'var(--accent-gold)' : 'var(--border-color)',
-                  background: isSelected
-                    ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 42, 0.85))'
-                    : 'rgba(15, 23, 42, 0.65)',
-                  boxShadow: isSelected ? '0 0 25px rgba(245, 158, 11, 0.25)' : undefined,
-                  position: 'relative',
-                  overflow: 'hidden',
+                  padding: '0.3rem 0.75rem',
+                  fontSize: '0.82rem',
+                  borderRadius: '20px',
+                  width: 'auto',
+                  minWidth: '180px',
+                  maxWidth: '260px',
+                  background: 'rgba(15, 23, 42, 0.85)',
+                  borderColor: 'rgba(245, 158, 11, 0.4)',
                 }}
               >
-                {isSelected && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: '0',
-                      left: '0',
-                      right: '0',
-                      height: '3px',
-                      background: 'linear-gradient(90deg, #f59e0b, #ec4899)',
-                    }}
-                  />
-                )}
+                {families.map(f => (
+                  <option key={f.id} value={f.id}>
+                    {f.name} ({f.members.length} members)
+                  </option>
+                ))}
+              </select>
 
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
-                  <span
-                    style={{
-                      width: '10px',
-                      height: '10px',
-                      borderRadius: '50%',
-                      backgroundColor: fam.badgeColor || '#ec4899',
-                    }}
-                  />
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    {fam.origin || 'Heritage'}
-                  </span>
-                </div>
+              <button
+                type="button"
+                onClick={() => document.getElementById('family-tree-canvas-section')?.scrollIntoView({ behavior: 'smooth' })}
+                className="btn btn-secondary"
+                style={{ fontSize: '0.78rem', padding: '0.35rem 0.65rem', borderRadius: '20px', gap: '0.3rem' }}
+                title="Jump directly down to the interactive family tree"
+              >
+                <FiArrowDown /> Jump to Tree
+              </button>
+            </div>
+          </div>
 
-                <h3
+          {/* Right Action & View Toggles */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {/* View Mode Toggle: Strip vs Grid */}
+            <div style={{ display: 'inline-flex', background: 'rgba(255, 255, 255, 0.04)', borderRadius: '20px', padding: '2px', border: '1px solid rgba(255, 255, 255, 0.1)' }}>
+              <button
+                type="button"
+                onClick={() => setFamilyViewMode('strip')}
+                className={`view-mode-pill ${familyViewMode === 'strip' ? 'active' : ''}`}
+                style={{ border: 'none' }}
+                title="Compact single-row horizontal carousel"
+              >
+                <FiSliders /> Strip (Compact)
+              </button>
+              <button
+                type="button"
+                onClick={() => setFamilyViewMode('grid')}
+                className={`view-mode-pill ${familyViewMode === 'grid' ? 'active' : ''}`}
+                style={{ border: 'none' }}
+                title="Scroll-bounded grid view"
+              >
+                <FiGrid /> Grid
+              </button>
+            </div>
+
+            {/* Collapse/Expand Toggle */}
+            <button
+              type="button"
+              onClick={() => setTilesCollapsed(!tilesCollapsed)}
+              className="btn btn-secondary"
+              style={{ fontSize: '0.78rem', padding: '0.35rem 0.75rem', borderRadius: '20px', gap: '0.35rem' }}
+              title={tilesCollapsed ? 'Show family tiles' : 'Collapse family tiles to save vertical space'}
+            >
+              {tilesCollapsed ? <FiChevronDown /> : <FiChevronUp />}
+              {tilesCollapsed ? 'Show Tiles' : 'Collapse'}
+            </button>
+
+            {currentUser && (
+              <button
+                onClick={() => setCreateFamilyModalOpen(true)}
+                className="btn btn-secondary"
+                style={{ fontSize: '0.78rem', padding: '0.35rem 0.75rem', gap: '0.35rem', borderRadius: '20px' }}
+              >
+                <FiPlus /> Add Family
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Search Bar & Tile Count (when not collapsed) */}
+        {!tilesCollapsed && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', marginBottom: '0.85rem', flexWrap: 'wrap' }}>
+            <div className="family-search-box">
+              <FiSearch style={{ position: 'absolute', left: '0.75rem', color: 'var(--text-secondary)', fontSize: '0.9rem', pointerEvents: 'none' }} />
+              <input
+                type="text"
+                value={familySearch}
+                onChange={e => setFamilySearch(e.target.value)}
+                placeholder={`Search across ${families.length} families by name or origin...`}
+                className="family-search-input"
+              />
+              {familySearch && (
+                <button
+                  type="button"
+                  onClick={() => setFamilySearch('')}
                   style={{
-                    fontSize: '1.05rem',
-                    marginBottom: '0.35rem',
-                    color: isSelected ? '#fef08a' : 'var(--text-primary)',
-                  }}
-                >
-                  {fam.name}
-                </h3>
-
-                <p
-                  style={{
-                    fontSize: '0.78rem',
+                    position: 'absolute',
+                    right: '0.75rem',
+                    background: 'none',
+                    border: 'none',
                     color: 'var(--text-secondary)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    marginBottom: '0.75rem',
-                    fontStyle: 'italic',
-                  }}
-                >
-                  &quot;{fam.motto || fam.description}&quot;
-                </p>
-
-                <div
-                  style={{
+                    cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    fontSize: '0.75rem',
-                    paddingTop: '0.5rem',
-                    borderTop: '1px solid rgba(255, 255, 255, 0.08)',
                   }}
+                  title="Clear search"
                 >
-                  <span style={{ fontWeight: 600 }}>{fam.members.length} Members</span>
-                  <div style={{ display: 'flex', gap: '0.4rem' }}>
-                    <span style={{ color: 'var(--male-primary)' }}>♂ {famMales}</span>
-                    <span style={{ color: 'var(--female-primary)' }}>♀ {famFemales}</span>
-                  </div>
-                </div>
+                  <FiX />
+                </button>
+              )}
+            </div>
+
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+              Showing <strong>{filteredFamilies.length}</strong> of {families.length} families
+              {familyViewMode === 'strip' && (
+                <span style={{ marginLeft: '0.5rem', color: 'var(--accent-gold)' }}>
+                  (Use arrows or swipe horizontally)
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Family Cards Rendering */}
+        {!tilesCollapsed && (
+          <>
+            {filteredFamilies.length === 0 ? (
+              <div
+                className="glassmorphism"
+                style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.9rem' }}
+              >
+                No families found matching &quot;{familySearch}&quot;.
+                <button
+                  type="button"
+                  onClick={() => setFamilySearch('')}
+                  style={{ marginLeft: '0.75rem', background: 'none', border: 'none', color: 'var(--accent-gold)', cursor: 'pointer', textDecoration: 'underline' }}
+                >
+                  Clear filter
+                </button>
               </div>
-            );
-          })}
-        </div>
+            ) : familyViewMode === 'strip' ? (
+              /* Strip View with smooth horizontal arrows */
+              <div className="family-strip-container">
+                <button
+                  type="button"
+                  onClick={() => scrollStrip(-340)}
+                  className="family-strip-arrow-btn"
+                  title="Scroll left"
+                  aria-label="Scroll left"
+                >
+                  <FiChevronLeft />
+                </button>
+
+                <div ref={familyStripRef} className="family-strip-scroll">
+                  {filteredFamilies.map(fam => {
+                    const isSelected = fam.id === activeFamily?.id;
+                    const famMales = fam.members.filter(m => m.gender === 'male').length;
+                    const famFemales = fam.members.filter(m => m.gender === 'female').length;
+
+                    return (
+                      <div
+                        key={fam.id}
+                        onClick={() => {
+                          setSelectedFamilyId(fam.id);
+                          setSelectedMemberId(null);
+                        }}
+                        className="glassmorphism-card family-strip-card"
+                        style={{
+                          padding: '1rem',
+                          cursor: 'pointer',
+                          borderColor: isSelected ? 'var(--accent-gold)' : 'var(--border-color)',
+                          background: isSelected
+                            ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.9))'
+                            : 'rgba(15, 23, 42, 0.7)',
+                          boxShadow: isSelected ? '0 0 25px rgba(245, 158, 11, 0.28)' : undefined,
+                          position: 'relative',
+                          overflow: 'hidden',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          minHeight: '135px',
+                        }}
+                      >
+                        {isSelected && (
+                          <div
+                            style={{
+                              position: 'absolute',
+                              top: '0',
+                              left: '0',
+                              right: '0',
+                              height: '3px',
+                              background: 'linear-gradient(90deg, #f59e0b, #ec4899)',
+                            }}
+                          />
+                        )}
+
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                              <span
+                                style={{
+                                  width: '10px',
+                                  height: '10px',
+                                  borderRadius: '50%',
+                                  backgroundColor: fam.badgeColor || '#ec4899',
+                                  display: 'inline-block',
+                                }}
+                              />
+                              <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                                {fam.origin || 'Heritage'}
+                              </span>
+                            </div>
+
+                            {currentUser && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setFamilyToEdit(fam);
+                                  setEditFamilyModalOpen(true);
+                                }}
+                                className="tile-edit-btn"
+                                title={`Edit ${fam.name}`}
+                              >
+                                <FiEdit2 style={{ fontSize: '0.75rem' }} />
+                              </button>
+                            )}
+                          </div>
+
+                          <h3
+                            style={{
+                              fontSize: '1rem',
+                              marginBottom: '0.25rem',
+                              color: isSelected ? '#fef08a' : 'var(--text-primary)',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                            title={fam.name}
+                          >
+                            {fam.name}
+                          </h3>
+
+                          <p
+                            style={{
+                              fontSize: '0.75rem',
+                              color: 'var(--text-secondary)',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              marginBottom: '0.5rem',
+                              fontStyle: 'italic',
+                            }}
+                          >
+                            &quot;{fam.motto || fam.description || 'Family tree lineage'}&quot;
+                          </p>
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            fontSize: '0.72rem',
+                            paddingTop: '0.4rem',
+                            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                          }}
+                        >
+                          <span style={{ fontWeight: 600 }}>{fam.members.length} Members</span>
+                          <div style={{ display: 'flex', gap: '0.4rem' }}>
+                            <span style={{ color: 'var(--male-primary)' }}>♂ {famMales}</span>
+                            <span style={{ color: 'var(--female-primary)' }}>♀ {famFemales}</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => scrollStrip(340)}
+                  className="family-strip-arrow-btn"
+                  title="Scroll right"
+                  aria-label="Scroll right"
+                >
+                  <FiChevronRight />
+                </button>
+              </div>
+            ) : (
+              /* Grid View with max-height containment */
+              <div className="family-grid-bounded">
+                {filteredFamilies.map(fam => {
+                  const isSelected = fam.id === activeFamily?.id;
+                  const famMales = fam.members.filter(m => m.gender === 'male').length;
+                  const famFemales = fam.members.filter(m => m.gender === 'female').length;
+
+                  return (
+                    <div
+                      key={fam.id}
+                      onClick={() => {
+                        setSelectedFamilyId(fam.id);
+                        setSelectedMemberId(null);
+                      }}
+                      className="glassmorphism-card"
+                      style={{
+                        padding: '1.1rem',
+                        cursor: 'pointer',
+                        borderColor: isSelected ? 'var(--accent-gold)' : 'var(--border-color)',
+                        background: isSelected
+                          ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 42, 0.85))'
+                          : 'rgba(15, 23, 42, 0.65)',
+                        boxShadow: isSelected ? '0 0 25px rgba(245, 158, 11, 0.25)' : undefined,
+                        position: 'relative',
+                        overflow: 'hidden',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      {isSelected && (
+                        <div
+                          style={{
+                            position: 'absolute',
+                            top: '0',
+                            left: '0',
+                            right: '0',
+                            height: '3px',
+                            background: 'linear-gradient(90deg, #f59e0b, #ec4899)',
+                          }}
+                        />
+                      )}
+
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                            <span
+                              style={{
+                                width: '10px',
+                                height: '10px',
+                                borderRadius: '50%',
+                                backgroundColor: fam.badgeColor || '#ec4899',
+                              }}
+                            />
+                            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                              {fam.origin || 'Heritage'}
+                            </span>
+                          </div>
+
+                          {currentUser && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setFamilyToEdit(fam);
+                                setEditFamilyModalOpen(true);
+                              }}
+                              className="tile-edit-btn"
+                              title={`Edit ${fam.name}`}
+                            >
+                              <FiEdit2 style={{ fontSize: '0.75rem' }} />
+                            </button>
+                          )}
+                        </div>
+
+                        <h3
+                          style={{
+                            fontSize: '1.05rem',
+                            marginBottom: '0.35rem',
+                            color: isSelected ? '#fef08a' : 'var(--text-primary)',
+                          }}
+                        >
+                          {fam.name}
+                        </h3>
+
+                        <p
+                          style={{
+                            fontSize: '0.78rem',
+                            color: 'var(--text-secondary)',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            marginBottom: '0.75rem',
+                            fontStyle: 'italic',
+                          }}
+                        >
+                          &quot;{fam.motto || fam.description}&quot;
+                        </p>
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          fontSize: '0.75rem',
+                          paddingTop: '0.5rem',
+                          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                        }}
+                      >
+                        <span style={{ fontWeight: 600 }}>{fam.members.length} Members</span>
+                        <div style={{ display: 'flex', gap: '0.4rem' }}>
+                          <span style={{ color: 'var(--male-primary)' }}>♂ {famMales}</span>
+                          <span style={{ color: 'var(--female-primary)' }}>♀ {famFemales}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       {/* Active Family Header Banner & Legend */}
       {activeFamily && (
         <div
+          id="family-tree-canvas-section"
           className="glassmorphism"
           style={{
             padding: '1.5rem',
@@ -524,6 +886,19 @@ export default function HomePage() {
             >
               <FiDownload /> Export Tree (.xlsx)
             </button>
+
+            {currentUser && (
+              <button
+                onClick={() => {
+                  setFamilyToEdit(activeFamily);
+                  setEditFamilyModalOpen(true);
+                }}
+                className="btn btn-secondary"
+                title="Edit family name, motto, origin, or badge color"
+              >
+                <FiEdit2 /> Edit Family
+              </button>
+            )}
 
             {currentUser ? (
               <button
@@ -621,6 +996,20 @@ export default function HomePage() {
           showToast(`Family "${newFamily.name}" created successfully!`);
         }}
       />
+
+      {/* Admin Family Edit Modal */}
+      {familyToEdit && (
+        <FamilyEditModal
+          isOpen={editFamilyModalOpen}
+          onClose={() => {
+            setEditFamilyModalOpen(false);
+            setFamilyToEdit(null);
+          }}
+          family={familyToEdit}
+          onSaved={handleFamilySaved}
+          onDeleted={handleFamilyDeleted}
+        />
+      )}
 
       {/* First-Time Page Load Dear Sweetheart Announcement Modal */}
       <IntroLogoModal
