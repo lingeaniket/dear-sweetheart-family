@@ -226,7 +226,8 @@ export default function HomePage() {
     showToast('Member deleted successfully.');
   };
 
-  if (loading && families.length === 0) {
+  // Only show fallback loader if intro announcement modal is not active and initial data is still loading
+  if (!introModalOpen && loading && families.length === 0) {
     return (
       <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ textAlign: 'center' }}>
@@ -568,11 +569,11 @@ export default function HomePage() {
               : undefined
           }
         />
-      ) : (
+      ) : !loading ? (
         <div style={{ textAlign: 'center', padding: '3rem' }}>
           <h3>No family selected.</h3>
         </div>
-      )}
+      ) : null}
 
       {/* Responsive Member Detail View (Sidebar on laptop, Popup modal on mobile) */}
       {selectedMember && (
@@ -624,6 +625,7 @@ export default function HomePage() {
       {/* First-Time Page Load Dear Sweetheart Announcement Modal */}
       <IntroLogoModal
         isOpen={introModalOpen}
+        isLoading={loading}
         onClose={handleCloseIntroModal}
       />
     </div>

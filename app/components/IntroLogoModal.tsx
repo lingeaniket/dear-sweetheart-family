@@ -1,22 +1,26 @@
 'use client';
 import React, { useEffect, useState } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
 import { FiX, FiCalendar, FiFeather, FiHeart, FiArrowRight } from 'react-icons/fi';
 
 interface IntroLogoModalProps {
   isOpen: boolean;
   onClose: () => void;
+  isLoading?: boolean;
 }
 
-export default function IntroLogoModal({ isOpen, onClose }: IntroLogoModalProps) {
+export default function IntroLogoModal({ isOpen, onClose, isLoading = false }: IntroLogoModalProps) {
   const [mounted, setMounted] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // Close on Escape key
+  // Close on Escape key (only when loaded)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || isLoading) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -24,14 +28,27 @@ export default function IntroLogoModal({ isOpen, onClose }: IntroLogoModalProps)
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, isLoading, onClose]);
 
   if (!mounted || !isOpen) return null;
+
+  const handleEnterFamilyTree = () => {
+    onClose();
+    if (pathname !== '/') {
+      router.push('/');
+    }
+  };
+
+  const handleOverlayClick = () => {
+    if (!isLoading) {
+      onClose();
+    }
+  };
 
   return (
     <div
       className="cinematic-modal-overlay"
-      onClick={onClose}
+      onClick={handleOverlayClick}
     >
       <div
         className="glassmorphism cinematic-modal-card"
@@ -58,44 +75,28 @@ export default function IntroLogoModal({ isOpen, onClose }: IntroLogoModalProps)
           style={{ top: '56%', right: '12%', animationDelay: '1.6s', width: '5px', height: '5px', background: '#fef08a' }}
         />
 
-        {/* Close Button */}
-        <button
-          type="button"
-          onClick={onClose}
-          style={{
-            position: 'absolute',
-            top: '16px',
-            right: '16px',
-            width: '36px',
-            height: '36px',
-            borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.08)',
-            border: '1px solid rgba(255, 255, 255, 0.18)',
-            color: 'var(--text-secondary)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            zIndex: 10,
-          }}
-          onMouseEnter={e => {
-            e.currentTarget.style.background = 'rgba(244, 63, 94, 0.25)';
-            e.currentTarget.style.color = '#fff';
-            e.currentTarget.style.borderColor = 'rgba(244, 63, 94, 0.5)';
-            e.currentTarget.style.transform = 'scale(1.08)';
-          }}
-          onMouseLeave={e => {
-            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
-            e.currentTarget.style.color = 'var(--text-secondary)';
-            e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.18)';
-            e.currentTarget.style.transform = 'scale(1)';
-          }}
-          title="Close"
-          aria-label="Close modal"
-        >
-          <FiX style={{ fontSize: '1.25rem' }} />
-        </button>
+        {/* Close Button - appears only after db connection and all other services load */}
+        {!isLoading && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="cinematic-close-btn"
+            title="Close"
+            aria-label="Close modal"
+          >
+            <FiX style={{ fontSize: '1.25rem' }} />
+          </button>
+        )}
+
+        {/* Theatrical Presentation Banner above Dear Sweetheart Logo */}
+        <div className="cinematic-presents-banner">
+          <div className="cinematic-studios-text">
+            Tejanish Studios with Editzbyaniket
+          </div>
+          <div className="cinematic-presents-text">
+            presents
+          </div>
+        </div>
 
         {/* Cinematic Title Logo with Light Shimmer Sweep & Floating Breathing Motion */}
         <div className="cinematic-logo-container">
@@ -124,15 +125,24 @@ export default function IntroLogoModal({ isOpen, onClose }: IntroLogoModalProps)
           </div>
         </div>
 
-        {/* Action Button to close / enter */}
-        <button
-          type="button"
-          onClick={onClose}
-          className="btn btn-rose cinematic-cta-btn"
-        >
-          <span>Enter Family Tree</span>
-          <FiArrowRight style={{ fontSize: '1.1rem' }} />
-        </button>
+        {/* Action Button or Services Loading Status */}
+        {isLoading ? (
+          <div className="cinematic-loading-box">
+            <div className="cinematic-loading-spinner" />
+            <span className="cinematic-loading-text">
+              Connecting database &amp; loading services...
+            </span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={handleEnterFamilyTree}
+            className="btn btn-rose cinematic-cta-btn"
+          >
+            <span>Enter Family Tree</span>
+            <FiArrowRight style={{ fontSize: '1.1rem' }} />
+          </button>
+        )}
       </div>
     </div>
   );

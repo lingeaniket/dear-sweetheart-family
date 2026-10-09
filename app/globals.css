@@ -809,6 +809,10 @@ h1, h2, h3, h4 {
   position: relative;
   width: 100%;
   max-width: 540px;
+  max-height: 94vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 158, 11, 0.3) transparent;
   background: linear-gradient(165deg, rgba(16, 24, 40, 0.95) 0%, rgba(7, 12, 22, 0.98) 100%);
   border: 1.5px solid rgba(245, 158, 11, 0.45);
   border-radius: 30px;
@@ -822,9 +826,34 @@ h1, h2, h3, h4 {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1.35rem;
-  overflow: hidden;
+  gap: 1.25rem;
   animation: modalPop 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cinematic-close-btn {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  z-index: 10;
+  animation: fadeIn 0.35s ease-out;
+}
+
+.cinematic-close-btn:hover {
+  background: rgba(244, 63, 94, 0.25);
+  color: #fff;
+  border-color: rgba(244, 63, 94, 0.5);
+  transform: scale(1.08);
 }
 
 .cinematic-spotlight-glow {
@@ -946,4 +975,82 @@ h1, h2, h3, h4 {
   transform: translateY(-2px) scale(1.03);
   box-shadow: 0 8px 30px rgba(244, 63, 94, 0.65);
 }
+
+/* Theatrical Presentation Banner: Tejanish Studios with Editzbyaniket presents */
+.cinematic-presents-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  z-index: 2;
+  margin-bottom: -0.25rem;
+  animation: cinematicStaggerUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.25s both;
+}
+
+.cinematic-studios-text {
+  font-size: clamp(0.9rem, 2.6vw, 1.05rem);
+  font-weight: 700;
+  letter-spacing: clamp(0.1em, 1.8vw, 0.16em);
+  text-transform: uppercase;
+  background: linear-gradient(135deg, #ffffff 0%, #fef08a 50%, #fbcfe8 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.8));
+  text-align: center;
+  line-height: 1.35;
+}
+
+.cinematic-presents-text {
+  font-size: clamp(0.8rem, 2vw, 0.88rem);
+  font-weight: 500;
+  letter-spacing: clamp(0.24em, 3.2vw, 0.34em);
+  text-transform: lowercase;
+  font-style: italic;
+  color: #f59e0b;
+  text-shadow: 0 0 12px rgba(245, 158, 11, 0.6);
+  opacity: 0.95;
+  text-align: center;
+}
+
+/* Services Loading Indicator inside Intro Modal */
+.cinematic-loading-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.6rem;
+  border-radius: 30px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 41, 59, 0.8) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.5), 0 0 20px rgba(245, 158, 11, 0.15);
+  margin-top: 0.5rem;
+  z-index: 2;
+  animation: fadeIn 0.3s ease-out;
+}
+
+.cinematic-loading-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2.5px solid rgba(245, 158, 11, 0.2);
+  border-top-color: #f59e0b;
+  border-right-color: #ec4899;
+  border-radius: 50%;
+  animation: cinematicSpinner 0.8s linear infinite;
+}
+
+@keyframes cinematicSpinner {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.cinematic-loading-text {
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: linear-gradient(135deg, #fef08a 0%, #fbcfe8 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
 
