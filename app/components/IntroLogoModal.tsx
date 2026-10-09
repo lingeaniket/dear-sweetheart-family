@@ -12,11 +12,16 @@ interface IntroLogoModalProps {
 
 export default function IntroLogoModal({ isOpen, onClose, isLoading = false }: IntroLogoModalProps) {
   const [mounted, setMounted] = useState(false);
+  const [animationCompleted, setAnimationCompleted] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
 
   useEffect(() => {
     setMounted(true);
+    const timer = setTimeout(() => {
+      setAnimationCompleted(true);
+    }, 2600);
+    return () => clearTimeout(timer);
   }, []);
 
   // Close on Escape key (only when loaded)
@@ -101,114 +106,126 @@ export default function IntroLogoModal({ isOpen, onClose, isLoading = false }: I
 
         {/* Cinematic Title Logo with Handwritten Ink Reveal & Floating Breathing Motion */}
         <div className="cinematic-logo-container">
-          <svg
-            viewBox="0 0 1254 1254"
-            className="cinematic-logo-svg"
-            style={{ width: '100%', height: 'auto', maxHeight: '310px', display: 'block' }}
-          >
-            <defs>
-              <mask id="handwritten-logo-mask" maskUnits="userSpaceOnUse">
-                {/* Stroke 1A: Writing the stem & initial curve of D in "Dear" */}
-                <motion.path
-                  d="M 220 250 C 260 230, 340 230, 420 280 C 500 340, 450 480, 320 520 C 220 540, 140 460, 180 340 C 220 240, 340 230, 460 250"
-                  fill="none"
-                  stroke="white"
-                  strokeWidth="160"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 0.9, ease: [0.35, 0.1, 0.25, 1], delay: 0.2 }}
-                />
-
-                {/* Stroke 1B: Flowing through "ear" in "Dear" */}
-                <motion.path
-                  d="M 460 320 C 560 240, 680 280, 760 420 C 820 400, 900 380, 980 420 C 1020 420, 1080 440, 1150 460"
-                  fill="none"
-                  stroke="white"
-                  strokeWidth="160"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 0.8, ease: [0.35, 0.1, 0.25, 1], delay: 0.85 }}
-                />
-
-                {/* Stroke 2A: The capital S loop in "Sweetheart" */}
-                <motion.path
-                  d="M 60 920 C 100 800, 180 640, 280 640 C 340 640, 360 740, 260 840 C 180 920, 140 1020, 220 1040 C 300 1040, 380 960, 420 860"
-                  fill="none"
-                  stroke="white"
-                  strokeWidth="160"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 0.85, ease: [0.35, 0.1, 0.25, 1], delay: 1.4 }}
-                />
-
-                {/* Stroke 2B: Flowing cursive "weet" in "Sweetheart" */}
-                <motion.path
-                  d="M 400 860 C 480 820, 540 820, 600 840 C 660 760, 720 740, 780 840 C 820 760, 860 720, 900 820"
-                  fill="none"
-                  stroke="white"
-                  strokeWidth="160"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 0.9, ease: [0.35, 0.1, 0.25, 1], delay: 1.85 }}
-                />
-
-                {/* Stroke 2C: Flowing cursive "heart" & end flourish */}
-                <motion.path
-                  d="M 900 820 C 960 800, 1020 800, 1080 840 C 1120 780, 1180 740, 1240 760"
-                  fill="none"
-                  stroke="white"
-                  strokeWidth="160"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 0.8, ease: [0.35, 0.1, 0.25, 1], delay: 2.3 }}
-                />
-
-                {/* Stroke 2D: Crossbar flourish on "t" */}
-                <motion.path
-                  d="M 680 730 L 920 730"
-                  fill="none"
-                  stroke="white"
-                  strokeWidth="140"
-                  strokeLinecap="round"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 0.5, ease: "easeOut", delay: 2.7 }}
-                />
-
-                {/* Full Unmask Failsafe: Ensures 100% of entire calligraphy is permanently uncovered */}
-                <motion.rect
-                  x="0"
-                  y="0"
-                  width="1254"
-                  height="1254"
-                  fill="white"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.4, delay: 3.0 }}
-                />
-              </mask>
-            </defs>
-
-            {/* The Clean Calligraphy Logo masked by the handwritten stroke reveal */}
-            <image
-              href="/Dear-sweetheart-logo.png"
-              width="1254"
-              height="1254"
-              mask="url(#handwritten-logo-mask)"
-              preserveAspectRatio="xMidYMid meet"
+          {animationCompleted ? (
+            <motion.img
+              src="/Dear-sweetheart-logo.png?v=2"
+              alt="Dear Sweetheart"
               className="cinematic-logo-img"
+              initial={{ opacity: 0.95 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.3 }}
             />
-          </svg>
+          ) : (
+            <svg
+              viewBox="0 0 1254 1254"
+              className="cinematic-logo-svg"
+              style={{ width: '100%', height: 'auto', maxHeight: '310px', display: 'block' }}
+            >
+              <defs>
+                <mask id="handwritten-logo-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
+                  {/* Stroke 1A: Writing the stem & initial curve of D in "Dear" */}
+                  <motion.path
+                    d="M 170 340 C 220 180, 400 160, 480 280 C 530 380, 420 540, 260 520 C 120 500, 140 320, 260 250"
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="240"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.75, ease: [0.35, 0.1, 0.25, 1], delay: 0.1 }}
+                  />
+
+                  {/* Stroke 1B: Flowing through "ear" in "Dear" */}
+                  <motion.path
+                    d="M 440 300 C 560 200, 720 240, 780 400 C 840 360, 940 350, 1020 400 C 1080 420, 1160 440, 1220 460"
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="240"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.7, ease: [0.35, 0.1, 0.25, 1], delay: 0.65 }}
+                  />
+
+                  {/* Stroke 2A: The capital S loop in "Sweetheart" */}
+                  <motion.path
+                    d="M 60 920 C 100 750, 200 620, 320 620 C 400 620, 380 750, 260 860 C 160 960, 120 1060, 240 1060 C 340 1060, 420 960, 460 840"
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="260"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.75, ease: [0.35, 0.1, 0.25, 1], delay: 1.15 }}
+                  />
+
+                  {/* Stroke 2B: Flowing cursive "weet" in "Sweetheart" */}
+                  <motion.path
+                    d="M 420 840 C 500 780, 580 780, 640 820 C 700 740, 780 720, 840 820 C 900 740, 960 700, 1040 800"
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="260"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.7, ease: [0.35, 0.1, 0.25, 1], delay: 1.5 }}
+                  />
+
+                  {/* Stroke 2C: Flowing cursive "heart" & end flourish */}
+                  <motion.path
+                    d="M 900 820 C 960 780, 1020 780, 1080 820 C 1140 760, 1200 720, 1240 760"
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="240"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.65, ease: [0.35, 0.1, 0.25, 1], delay: 1.85 }}
+                  />
+
+                  {/* Stroke 2D: Crossbar and underline flourish beneath Sweetheart */}
+                  <motion.path
+                    d="M 60 960 C 200 1150, 440 1080, 660 1010 C 880 940, 1080 1060, 1240 1000"
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="240"
+                    strokeLinecap="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.7, ease: "easeOut", delay: 1.95 }}
+                  />
+
+                  {/* Full Unmask: Ensures 100% of entire calligraphy is permanently uncovered */}
+                  <motion.rect
+                    x="0"
+                    y="0"
+                    width="1254"
+                    height="1254"
+                    fill="white"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.4, delay: 2.1 }}
+                  />
+                </mask>
+              </defs>
+
+              {/* The Clean Calligraphy Logo masked by the handwritten stroke reveal */}
+              <image
+                href="/Dear-sweetheart-logo.png?v=2"
+                xlinkHref="/Dear-sweetheart-logo.png?v=2"
+                width="1254"
+                height="1254"
+                mask="url(#handwritten-logo-mask)"
+                preserveAspectRatio="xMidYMid meet"
+                className="cinematic-logo-img"
+              />
+            </svg>
+          )}
 
           {/* Animated Golden Ink Nib Spark Particle tracing the handwriting */}
           <motion.div
@@ -221,10 +238,10 @@ export default function IntroLogoModal({ isOpen, onClose, isLoading = false }: I
               scale: [0.8, 1.4, 1.2, 1.5, 1.3, 0],
             }}
             transition={{
-              duration: 3.1,
+              duration: 2.6,
               times: [0, 0.1, 0.35, 0.5, 0.85, 1],
               ease: 'easeInOut',
-              delay: 0.2,
+              delay: 0.1,
             }}
           />
 
