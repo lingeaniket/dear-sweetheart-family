@@ -81,16 +81,16 @@ export default function ThreeLogoCanvas({ className = '' }: ThreeLogoCanvasProps
     scene.add(interactiveLight);
 
     // 3D Floating Embers / Golden Sparkles
-    const particleCount = 65;
+    const particleCount = 110;
     const particleGeometry = new THREE.BufferGeometry();
     const particlePositions = new Float32Array(particleCount * 3);
     const particleScales = new Float32Array(particleCount);
 
     for (let i = 0; i < particleCount; i++) {
-      particlePositions[i * 3] = (Math.random() - 0.5) * 6.5;
-      particlePositions[i * 3 + 1] = (Math.random() - 0.5) * 4.5;
-      particlePositions[i * 3 + 2] = (Math.random() - 0.5) * 3.5 + 0.5;
-      particleScales[i] = Math.random() * 0.08 + 0.03;
+      particlePositions[i * 3] = (Math.random() - 0.5) * 8.5;
+      particlePositions[i * 3 + 1] = (Math.random() - 0.5) * 6.0;
+      particlePositions[i * 3 + 2] = (Math.random() - 0.5) * 4.0 + 0.5;
+      particleScales[i] = Math.random() * 0.09 + 0.03;
     }
 
     particleGeometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
